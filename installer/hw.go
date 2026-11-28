@@ -99,9 +99,9 @@ func (s *Stack) Problems(m Machine) []string {
 	if m.RAMGB > 0 && s.MinRAMGB > 0 && m.RAMGB < float64(s.MinRAMGB)*0.9 {
 		out = append(out, fmt.Sprintf("Not enough RAM: %.0f GB found, %d GB required.", m.RAMGB, s.MinRAMGB))
 	}
-	if m.FreeGB > 0 && s.EstimatedGB > 0 && m.FreeGB < float64(s.EstimatedGB) {
-		out = append(out, fmt.Sprintf("Not enough free disk space: %.0f GB free, about %d GB needed for the stack (models come on top).",
-			m.FreeGB, s.EstimatedGB))
+	if m.FreeGB > 0 && s.MinDiskGB > 0 && m.FreeGB < float64(s.MinDiskGB) {
+		out = append(out, fmt.Sprintf("Not enough free disk space: %.0f GB free, %d GB are required (the models come on top of the engines).",
+			m.FreeGB, s.MinDiskGB))
 	}
 	return out
 }

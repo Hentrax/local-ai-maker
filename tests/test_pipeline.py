@@ -350,3 +350,151 @@ def test_a_failed_step_keeps_the_work_folder_and_the_log(env):
         run(env, doc, "story", texts={"story": ""})
     out = next(Path(env.settings.output_dir).rglob("log.txt")).parent
     assert (out / "work").is_dir() and "Failed" in (out / "log.txt").read_text(encoding="utf-8")
+
+
+# ---------- run_many: N publications, engines started once ----------
+
+class SequenceEngines(FakeEngines):
+    """A different text per publication; `None` makes the model decline (the text says "useless")."""
+
+    def __init__(self, root, stop, texts_list, **kw):
+        super().__init__(root, stop, {}, **kw)
+        self.texts_list = texts_list
+        self.calls = 0
+
+    @contextlib.contextmanager
+    def llm(self, doc, settings, stop):
+        self.events.append("llm:start")
+
+        def generate(prompt, schema, images=None):
+            text = self.texts_list[self.calls]
+            self.calls += 1
+            return json.dumps(text if text is not None else {**TEXTS["story"], "story": "useless"})
+
+        try:
+            yield generate
+        finally:
+            self.events.append("llm:stop")
+
+
+def run_many(env, doc, count, engines=None, kind="story", **kw):
+    stop = kw.pop("stop", None) or threading.Event()
+    engines = engines or FakeEngines(env.root, stop, TEXTS[kind])
+    items, labels = [], []
+    results = pipeline.run_many(doc, env.settings, count, lambda label, fraction: labels.append((label, fraction)),
+                                stop, engines, on_item=lambda i, info: items.append((i, info["state"])), **kw)
+    return results, engines, labels, items
+
+
+def test_many_start_each_engine_once_and_write_one_folder_per_publication(env):
+    doc = make_doc("story", music=True)
+    results, engines, labels, items = run_many(env, doc, 3)
+
+    assert engines.events == ["llm:start", "llm:stop", "comfy:start"] + ["exec:image", "exec:music"] * 3 + ["comfy:stop"]
+    assert [r["state"] for r in results] == ["done"] * 3
+    dirs = [Path(r["dir"]) for r in results]
+    assert len({d.name for d in dirs}) == 3 and all(d.name.endswith(f"-0{k}") for k, d in enumerate(dirs, 1))
+    assert all(d.parent.name == "synthetic_tpl" and (d / "caption.txt").is_file() and not (d / "work").exists()
+               for d in dirs)
+    assert results[0]["caption"] == "A short caption #one #two" and "image.png" in results[0]["files"]
+    stems = [c["stem"] for c in engines.runner.calls]
+    assert len(set(stems)) == len(stems)                                   # no output file shared between two publications
+    fractions = [f for _, f in labels]
+    assert fractions == sorted(fractions) and fractions[-1] == 1.0
+    assert any(l.startswith("Publication 2 of 3") for l, _ in labels)
+    states = [st for i, st in items if i == 0]
+    assert states[0] == "queued" and states[-1] == "done" and "running" in states
+
+
+def test_many_with_a_single_publication_keeps_the_plain_folder_name(env):
+    results, _, _, _ = run_many(env, make_doc("story"), 1)
+    assert not Path(results[0]["dir"]).name.endswith("-01")
+
+
+def test_many_count_is_bounded(env):
+    results, _, _, _ = run_many(env, make_doc("story"), 99)
+    assert len(results) == pipeline.MAX_PUBLICATIONS
+    results, _, _, _ = run_many(env, make_doc("story"), 0)
+    assert len(results) == 1
+
+
+def test_many_carousel_and_video_formats(env):
+    results, engines, _, _ = run_many(env, make_doc("carousel", music=True), 2, kind="carousel")
+    assert [r["state"] for r in results] == ["done", "done"]
+    assert engines.events.count("comfy:start") == 1 and engines.events.count("exec:image") == 4
+    assert "slide_01.jpg" in results[1]["files"]
+    results, engines, _, _ = run_many(env, make_doc("video", music=True), 2, kind="video")
+    assert engines.events.count("comfy:start") == 1 and engines.events.count("exec:video") == 2
+    assert [r["files"] for r in results] == [["caption.txt", "story.json", "video.mp4"]] * 2
+
+
+def test_many_a_text_that_fails_does_not_stop_the_others(env):
+    stop = threading.Event()
+    engines = SequenceEngines(env.root, stop, [TEXTS["story"], None, TEXTS["story"]])
+    results, engines, _, items = run_many(env, make_doc("story"), 3, engines=engines, stop=stop)
+
+    assert [r["state"] for r in results] == ["done", "error", "done"]
+    assert "declined" in results[1]["error"]
+    bad = Path(results[1]["dir"])
+    assert "declined" in (bad / "error.txt").read_text(encoding="utf-8") and (bad / "log.txt").is_file()
+    assert not (bad / "work").exists()
+    assert engines.events.count("llm:start") == 1 and engines.events.count("exec:image") == 2
+    assert (1, "error") in items
+
+
+def test_many_a_comfy_step_that_fails_does_not_stop_the_others(env, monkeypatch):
+    stop = threading.Event()
+    engines = FakeEngines(env.root, stop, TEXTS["story"])
+    original = FakeRunner.execute
+    seen = []
+
+    def flaky(self, workflow, stem):
+        seen.append(stem)
+        if len(seen) == 2:
+            raise RuntimeError("ComfyUI ran out of memory")
+        return original(self, workflow, stem)
+
+    monkeypatch.setattr(FakeRunner, "execute", flaky)
+    results, engines, _, _ = run_many(env, make_doc("story"), 3, engines=engines, stop=stop)
+    assert [r["state"] for r in results] == ["done", "error", "done"]
+    assert results[1]["error"] == "ComfyUI ran out of memory"
+    assert engines.events == ["llm:start", "llm:stop", "comfy:start", "exec:image", "exec:image", "comfy:stop"]
+
+
+def test_many_stop_marks_the_rest_stopped_and_frees_the_engines(env, monkeypatch):
+    stop = threading.Event()
+    engines = FakeEngines(env.root, stop, TEXTS["story"])
+    original = FakeRunner.execute
+    count = []
+
+    def stopping(self, workflow, stem):
+        count.append(stem)
+        if len(count) == 2:
+            stop.set()
+        return original(self, workflow, stem)
+
+    monkeypatch.setattr(FakeRunner, "execute", stopping)
+    items = []
+    with pytest.raises(Cancelled):
+        pipeline.run_many(make_doc("story"), env.settings, 3, lambda *a: None, stop, engines,
+                          on_item=lambda i, info: items.append((i, info["state"])))
+    assert engines.events[-1] == "comfy:stop"
+    assert (0, "done") in items and (1, "stopped") in items and (2, "stopped") in items
+
+
+def test_many_a_text_engine_that_does_not_start_raises_a_clear_error(env):
+    class Broken(FakeEngines):
+        @contextlib.contextmanager
+        def llm(self, doc, settings, stop):
+            raise RuntimeError("llama-server exited early")
+            yield
+
+    stop = threading.Event()
+    with pytest.raises(RuntimeError, match="text engine did not start"):
+        run_many(env, make_doc("story"), 2, engines=Broken(env.root, stop, TEXTS["story"]), stop=stop)
+
+
+def test_many_reports_a_missing_setting_before_anything_starts(env):
+    env.settings.ffmpeg = ""
+    with pytest.raises(RuntimeError, match="ffmpeg"):
+        run_many(env, make_doc("story"), 2)

@@ -15,7 +15,10 @@ type Options struct {
 	Force      bool   // ignore the hardware checks and redo every step
 	KeepCache  bool
 	NoShortcut bool
-	Only       []string // run only these step ids (development)
+	Only       []string // run only these step ids (the bootstrap, the application, development)
+
+	NoMachineCheck bool // the bootstrap opens the application whatever the machine: it shows the verdict
+	CopySelf       bool // put this installer next to the reader
 }
 
 // Installer installs one stack under the layout.
@@ -180,7 +183,31 @@ func (in *Installer) Steps() []Step {
 			},
 		},
 	}
+	meta := map[string]struct {
+		version string
+		size    int64
+	}{
+		"python":      {s.Python.Version, s.Python.Size},
+		"uv":          {s.UV.Version, s.UV.Size},
+		"reader":      {s.Reader.Version, s.Reader.Size},
+		"comfyui":     {short(s.ComfyUI.Commit), s.ComfyUI.Size},
+		"comfyui-env": {s.ComfyUI.Torch.Version, comfyEnvSize(s)},
+		"llamacpp":    {s.LlamaCpp.Build, s.LlamaCpp.Size + s.LlamaCpp.Cudart.Size},
+		"ffmpeg":      {s.FFmpeg.Version, s.FFmpeg.Size},
+	}
+	for i := range steps {
+		steps[i].Version, steps[i].Size = meta[steps[i].ID].version, meta[steps[i].ID].size
+	}
 	return steps
+}
+
+// comfyEnvSize is what the environment step downloads: torch, torchvision and the extra wheels.
+func comfyEnvSize(s *Stack) int64 {
+	n := s.ComfyUI.Torch.Size + s.ComfyUI.Torchvision.Size
+	for _, w := range s.ComfyUI.ExtraWheels {
+		n += w.Size
+	}
+	return n
 }
 
 func (in *Installer) readerStep() Step {

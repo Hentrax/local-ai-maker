@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -49,6 +50,9 @@ func mergeSettings(l Layout, n int) error {
 	raw["comfyui_python"] = p.ComfyPython()
 	raw["llama_server"] = p.LlamaServer()
 	raw["ffmpeg"] = p.FFmpeg()
+	if _, err := os.Stat(l.InstallerCopy()); err == nil {
+		raw["installer"] = l.InstallerCopy() // the reader runs it to install what is missing
+	}
 	setIfEmpty := func(key string, value any) {
 		if v, ok := raw[key]; !ok || v == "" || v == nil || v == float64(0) {
 			raw[key] = value
@@ -69,25 +73,71 @@ func mergeSettings(l Layout, n int) error {
 	return writeJSONAtomic(l.Settings(), raw)
 }
 
+// readerCommand is how the reader is started: the program, its arguments, its working folder.
+func readerCommand(l Layout, p StackPaths, readerSrc string) (string, []string, string) {
+	if readerSrc != "" {
+		if abs, err := filepath.Abs(readerSrc); err == nil {
+			if _, err := os.Stat(filepath.Join(abs, "run.py")); err == nil {
+				return p.ReaderPythonW(), []string{filepath.Join(abs, "run.py")}, abs
+			}
+		}
+	}
+	return p.ReaderPythonW(), []string{"-m", "local_ai_maker"}, l.Root
+}
+
 func makeShortcut(l Layout, in *Installer) {
 	if in.Opt.NoShortcut || !isWindows {
 		return
 	}
-	p := in.P
-	target, args, wd := p.ReaderPythonW(), "-m local_ai_maker", l.Root
-	if in.Opt.ReaderSrc != "" {
-		if abs, err := filepath.Abs(in.Opt.ReaderSrc); err == nil {
-			if _, err := os.Stat(filepath.Join(abs, "run.py")); err == nil {
-				args, wd = `"`+filepath.Join(abs, "run.py")+`"`, abs
-			}
+	target, args, wd := readerCommand(l, in.P, in.Opt.ReaderSrc)
+	for i, a := range args {
+		if strings.ContainsAny(a, " \\") {
+			args[i] = `"` + a + `"`
 		}
 	}
 	lnk := filepath.Join(startMenuDir(), "Local AI Maker.lnk")
-	if err := createShortcut(lnk, target, args, wd); err != nil {
+	if err := createShortcut(lnk, target, strings.Join(args, " "), wd); err != nil {
 		ui.Warn("could not create the Start menu shortcut: %v", err)
 		return
 	}
 	ui.Say("Start menu shortcut: %s", lnk)
+}
+
+// copySelf puts this installer next to the reader (<root>\installer.exe) so the application
+// can run it later to install what is missing, and records it in the reader's settings.
+func copySelf(l Layout) {
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	dst := l.InstallerCopy()
+	if a, _ := filepath.Abs(self); strings.EqualFold(a, dst) {
+		return
+	}
+	data, err := os.ReadFile(self)
+	if err != nil {
+		ui.Warn("could not copy the installer next to the reader: %v", err)
+		return
+	}
+	tmp := dst + ".tmp"
+	if os.WriteFile(tmp, data, 0o755) == nil {
+		os.Remove(dst)
+		_ = os.Rename(tmp, dst)
+	}
+	if _, err := os.Stat(dst); err != nil {
+		ui.Warn("could not copy the installer next to the reader: %v", err)
+	}
+}
+
+// launchReader starts the application detached and returns at once.
+func launchReader(l Layout, p StackPaths, readerSrc string) error {
+	target, args, wd := readerCommand(l, p, readerSrc)
+	cmd := exec.Command(target, args...)
+	cmd.Dir = wd
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }
 
 // cleanCache removes downloads once everything is installed.
@@ -102,8 +152,10 @@ func cleanCache(l Layout, keep bool) {
 
 // Install installs stack s (a fresh install, or the target of `update`).
 func Install(ctx context.Context, l Layout, s *Stack, opt Options) error {
-	if err := checkMachine(ctx, l, s, opt.Force); err != nil {
-		return err
+	if !opt.NoMachineCheck {
+		if err := checkMachine(ctx, l, s, opt.Force); err != nil {
+			return err
+		}
 	}
 	if err := os.MkdirAll(l.StackDir(s.Stack), 0o755); err != nil {
 		return err
@@ -117,9 +169,8 @@ func Install(ctx context.Context, l Layout, s *Stack, opt Options) error {
 	if err := RunSteps(ctx, in.P.StateFile(), steps, false); err != nil {
 		return err
 	}
-	if len(opt.Only) > 0 {
-		ui.Say("Only the requested steps were run: no settings, shortcut or stack switch.")
-		return nil
+	if opt.CopySelf {
+		copySelf(l)
 	}
 	if err := mergeSettings(l, s.Stack); err != nil {
 		return err
@@ -141,12 +192,58 @@ func Install(ctx context.Context, l Layout, s *Stack, opt Options) error {
 		}
 		ui.Say("Stack %d is kept until stack %d has generated successfully (installer rollback goes back to it).", cur.Stack, s.Stack)
 	}
-	makeShortcut(l, in)
-	cleanCache(l, opt.KeepCache)
-	l.Prune()
+	if len(opt.Only) == 0 || contains(opt.Only, "reader") {
+		makeShortcut(l, in)
+	}
+	if allStepsDone(in) {
+		cleanCache(l, opt.KeepCache)
+	}
+	if len(opt.Only) == 0 {
+		l.Prune()
+	}
 	ui.Say("")
-	ui.Say("Done. Open Local AI Maker from the Start menu.")
+	if len(opt.Only) == 0 {
+		ui.Say("Done. Open Local AI Maker from the Start menu.")
+	} else {
+		ui.Say("Done: %s.", strings.Join(opt.Only, ", "))
+	}
 	return nil
+}
+
+func contains(list []string, id string) bool {
+	for _, v := range list {
+		if v == id {
+			return true
+		}
+	}
+	return false
+}
+
+// allStepsDone: every step of the stack is recorded as done (no verification: cheap).
+func allStepsDone(in *Installer) bool {
+	var st stepState
+	_ = readJSON(in.P.StateFile(), &st)
+	for _, step := range in.Steps() {
+		if st.Steps[step.ID] != step.Key {
+			return false
+		}
+	}
+	return true
+}
+
+// Bootstrap installs only what the application needs to open (private Python, uv, the reader),
+// copies the installer next to it and starts it. The application installs the rest itself.
+func Bootstrap(ctx context.Context, l Layout, s *Stack, opt Options, launch bool) error {
+	opt.Only = []string{"python", "uv", "reader"}
+	opt.NoMachineCheck, opt.CopySelf = true, true
+	if err := Install(ctx, l, s, opt); err != nil {
+		return err
+	}
+	if !launch {
+		return nil
+	}
+	ui.Say("Starting Local AI Maker...")
+	return launchReader(l, l.Paths(s.Stack), opt.ReaderSrc)
 }
 
 // Rollback goes back to the kept previous stack.
@@ -174,8 +271,94 @@ func Rollback(l Layout) error {
 	return nil
 }
 
+// StatusJSON is what `status --json` prints: the machine and every component of the stack.
+type StatusJSON struct {
+	Event      string      `json:"event"`
+	Root       string      `json:"root"`
+	Stack      int         `json:"stack"`
+	Installed  bool        `json:"installed"`
+	Machine    MachineJSON `json:"machine"`
+	Components []Component `json:"components"`
+}
+
+type MachineJSON struct {
+	GPUs     []GPUJSON `json:"gpus"`
+	RAMGB    float64   `json:"ram_gb"`
+	FreeGB   float64   `json:"free_gb"`
+	Problems []string  `json:"problems"`
+	Need     struct {
+		VRAMGB int    `json:"vram_gb"`
+		RAMGB  int    `json:"ram_gb"`
+		DiskGB int    `json:"disk_gb"`
+		Driver string `json:"driver"`
+	} `json:"need"`
+}
+
+type GPUJSON struct {
+	Name   string  `json:"name"`
+	VRAMGB float64 `json:"vram_gb"`
+	Driver string  `json:"driver"`
+}
+
+type Component struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Version string `json:"version"`
+	Size    int64  `json:"size"`
+	State   string `json:"state"` // "ok" or "missing"
+}
+
+// BuildStatus gathers the machine check and the state of each step. The stack is the one in use,
+// or the embedded one when nothing is installed yet.
+func BuildStatus(ctx context.Context, l Layout) (*StatusJSON, error) {
+	cur, installed := l.ReadCurrent()
+	var s *Stack
+	var err error
+	if installed {
+		s, err = StackFor(ctx, cur.Stack)
+	} else {
+		s, err = LoadEmbedded()
+	}
+	if err != nil {
+		return nil, err
+	}
+	m := detectMachine(ctx, l.Root)
+	out := &StatusJSON{Event: "status", Root: l.Root, Stack: s.Stack, Installed: installed}
+	out.Machine.GPUs = []GPUJSON{}
+	for _, g := range m.GPUs {
+		out.Machine.GPUs = append(out.Machine.GPUs, GPUJSON{g.Name, float64(g.VRAMMB) / 1024, g.Driver})
+	}
+	out.Machine.RAMGB, out.Machine.FreeGB = m.RAMGB, m.FreeGB
+	out.Machine.Problems = append([]string{}, s.Problems(m)...)
+	out.Machine.Need.VRAMGB, out.Machine.Need.RAMGB = s.MinVRAMGB, s.MinRAMGB
+	out.Machine.Need.DiskGB, out.Machine.Need.Driver = s.MinDiskGB, s.MinDriver
+	in := newInstaller(l, s, Options{})
+	var st stepState
+	_ = readJSON(in.P.StateFile(), &st)
+	out.Components = []Component{}
+	for _, step := range in.Steps() {
+		state := "missing"
+		if st.Steps[step.ID] == step.Key && step.Verify != nil && step.Verify() == nil {
+			state = "ok"
+		}
+		out.Components = append(out.Components, Component{step.ID, step.Title, step.Version, step.Size, state})
+	}
+	return out, nil
+}
+
 // Status prints what is installed.
 func Status(ctx context.Context, l Layout) error {
+	if ui.json {
+		st, err := BuildStatus(ctx, l)
+		if err != nil {
+			return err
+		}
+		data, _ := json.Marshal(st)
+		ui.mu.Lock()
+		fmt.Fprintf(ui.out, "%s\n", data)
+		ui.mu.Unlock()
+		return nil
+	}
 	ui.Say("Install folder: %s", l.Root)
 	cur, ok := l.ReadCurrent()
 	if !ok {

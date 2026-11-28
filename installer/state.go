@@ -26,6 +26,7 @@ func (l Layout) Log() string           { return filepath.Join(l.Root, "install.l
 func (l Layout) Current() string       { return filepath.Join(l.Root, "current.json") }
 func (l Layout) Validated() string     { return filepath.Join(l.Root, "validated.json") }
 func (l Layout) Settings() string      { return filepath.Join(l.Root, "settings.json") }
+func (l Layout) InstallerCopy() string { return filepath.Join(l.Root, "installer.exe") }
 func (l Layout) ModelsDir() string     { return filepath.Join(l.Root, "models", "comfy") }
 func (l Layout) LLMDir() string        { return filepath.Join(l.Root, "models", "llm") }
 func (l Layout) OutputDir() string     { return filepath.Join(l.Root, "output") }

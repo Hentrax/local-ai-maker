@@ -19,6 +19,9 @@ type Step struct {
 	Key    string // identity of what is installed (a sha256, a version)
 	Verify func() error
 	Run    func(ctx context.Context) error
+
+	Version string // pinned version, shown by `status --json`
+	Size    int64  // bytes to download, shown by `status --json`
 }
 
 type stepState struct {
@@ -34,8 +37,10 @@ func RunSteps(ctx context.Context, stateFile string, steps []Step, force bool) e
 	}
 	for i, s := range steps {
 		head := fmt.Sprintf("[%d/%d] %s", i+1, len(steps), s.Title)
+		ui.StepStart(s.ID, s.Title, i+1, len(steps))
 		if !force && st.Steps[s.ID] == s.Key && s.Verify != nil && s.Verify() == nil {
 			ui.Say("%s: already done, skipped", head)
+			ui.StepSkipped(s.ID)
 			continue
 		}
 		ui.Say("%s", head)
@@ -52,6 +57,7 @@ func RunSteps(ctx context.Context, stateFile string, steps []Step, force bool) e
 			return err
 		}
 		ui.Say("      done")
+		ui.StepDone(s.ID)
 	}
 	return nil
 }

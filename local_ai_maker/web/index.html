@@ -3,71 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Local AI Maker</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-  <h1>Local AI Maker</h1>
-  <nav>
-    <button id="nav-template" class="active">Template</button>
-    <button id="nav-settings">Settings</button>
-    <button id="nav-log">Journal</button>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Local AI Maker</span></div>
+  <nav id="nav" aria-label="Main">
+    <button data-view="create" class="active" aria-current="page"></button>
+    <button data-view="gallery"></button>
+    <button data-view="settings"></button>
+    <button data-view="log"></button>
   </nav>
 </header>
 <main>
-  <div id="error" class="banner error" hidden></div>
-
-  <section id="view-template">
-    <div class="row">
-      <input id="tpl-path" placeholder="Path to an exported template (.json)">
-      <button id="tpl-browse">Browse</button>
-      <button id="tpl-open" class="primary">Open</button>
-    </div>
-    <div id="sheet" hidden>
-      <h2 id="s-name"></h2>
-      <p class="muted" id="s-meta"></p>
-      <p id="s-desc"></p>
-
-      <h3>Hardware</h3>
-      <div id="s-hw"></div>
-
-      <h3>Models</h3>
-      <table id="s-models"><thead><tr><th>Role</th><th>File</th><th>Size</th><th>State</th><th>Licence</th></tr></thead><tbody></tbody></table>
-      <div class="row">
-        <button id="dl" class="primary">Download all missing</button>
-        <span id="dl-info" class="muted"></span>
-      </div>
-      <progress id="dl-bar" value="0" max="1" hidden></progress>
-
-      <h3>Installed stack</h3>
-      <table id="s-stack"><thead><tr><th>Component</th><th>Template tested with</th><th>Installed</th><th></th></tr></thead><tbody></tbody></table>
-      <p class="muted">Informational only: nothing is updated automatically.</p>
-
-      <h3>Generate</h3>
-      <div class="row">
-        <button id="gen" class="primary">Generate</button>
-        <button id="gen-stop" hidden>Stop</button>
-        <span id="gen-info" class="muted"></span>
-      </div>
-      <progress id="gen-bar" value="0" max="1" hidden></progress>
-      <div id="gen-result" hidden></div>
-      <p class="muted">Creates one publication (files + caption) in your output folder. Nothing is ever posted.</p>
-    </div>
-  </section>
-
-  <section id="view-settings" hidden>
-    <h2>Settings</h2>
-    <div id="settings-form"></div>
-    <div class="row"><button id="settings-save" class="primary">Save</button><span id="settings-info" class="muted"></span></div>
-    <p class="muted">Local AI Maker does not install ComfyUI or llama.cpp: point it to your installation.</p>
-  </section>
-
-  <section id="view-log" hidden>
-    <h2>Journal</h2>
-    <pre id="log"></pre>
-  </section>
+  <div id="banner" class="banner" role="alert" hidden></div>
+  <section id="view-setup" class="view" hidden aria-labelledby="h-setup"></section>
+  <section id="view-create" class="view" aria-labelledby="h-create"></section>
+  <section id="view-gallery" class="view" hidden aria-labelledby="h-gallery"></section>
+  <section id="view-settings" class="view" hidden aria-labelledby="h-settings"></section>
+  <section id="view-log" class="view" hidden aria-labelledby="h-log"></section>
 </main>
+<footer>Local AI Maker, by Hentrax &middot; <a href="https://github.com/Hentrax/local-ai-maker">GitHub</a></footer>
 <script src="/static/app.js"></script>
 </body>
 </html>

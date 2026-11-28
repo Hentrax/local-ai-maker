@@ -13,7 +13,7 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
 - **Installs the whole stack for you**: a private Python, ComfyUI, llama.cpp (CUDA build) and ffmpeg,
   at the exact versions the templates were tested with. Every step is shown with its progress and log,
   an interrupted download resumes, every file is checked by sha256. Nothing is installed system-wide.
-- Opens an exported template (`.json`) and shows its name, format and median views (when measured).
+- Opens an exported template (`.json`) and shows its name and format.
 - Checks the GPU, VRAM, RAM and free disk against what the template requires.
 - Lists the models with size, state and licence link; downloads the missing ones (resumable, sha256 verified).
 - Compares your ComfyUI / llama.cpp versions with the ones the template was tested with (informational only).
@@ -29,12 +29,19 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
 ## Install
 
 1. Download `installer.exe` from the [releases](../../releases) page.
-2. Double-click it. A console window lists the steps and shows each download's progress; the journal is
-   written to `%LOCALAPPDATA%\local-ai-maker\install.log`.
-3. Open **Local AI Maker** from the Start menu.
+2. Double-click it. A console window installs only what the application needs to open (a private Python,
+   `uv` and the reader), then starts **Local AI Maker** and closes; the journal is written to
+   `%LOCALAPPDATA%\local-ai-maker\install.log`.
+3. The application's setup assistant installs the engines (ComfyUI, its environment, llama.cpp, ffmpeg),
+   explaining what each one is for, with progress, Retry and a hardware check. Later, open **Local AI Maker**
+   from the Start menu.
+
+Machine mode: `installer.exe install|fetch|status --json` prints one JSON event per line on stdout
+(`step_start`, `progress`, `log`, `step_done`, `step_skipped`, `error`, `done`; `status` prints one `status` object).
+This is what the application reads.
 
 The installer checks your machine first (Nvidia GPU with 12 GB VRAM or more, a driver recent enough for
-CUDA 13, 32 GB RAM, free disk) and stops with a readable message if it is not enough (`--force` tries anyway).
+CUDA 13, 32 GB RAM, 200 GB free disk) and stops with a readable message if it is not enough (`--force` is for development only; the application never uses it).
 
 **What it installs, and where.** Everything goes under `%LOCALAPPDATA%\local-ai-maker\`, nothing system-wide
 and no administrator rights: a private Python 3.11 and `uv`, the reader in its own environment, ComfyUI at a
@@ -55,7 +62,8 @@ before it is unpacked, and a step that is already done and intact is skipped whe
 | `fetch --manifest template.json` | downloads the models of an exported template (resumable, sha256 verified; set `HF_TOKEN` for gated models) |
 | `update --stack N` | installs stack N next to the current one and switches to it |
 | `rollback` | goes back to the previous stack |
-| `status` | shows what is installed and whether each part is intact |
+| `status` | shows what is installed and whether each part is intact (`--json` for the application) |
+| `bootstrap` | what a double-click does: Python, uv and the reader, then starts the application |
 
 A *stack* is a set of versions tested together (`stack.json`). On `update`, the previous stack is kept until the
 reader writes `validated.json` (`{"stack": N}`) after the new one has produced a generation; the installer then
@@ -66,7 +74,7 @@ removes the old one.
 ## Requirements
 
 - Windows 11 (no Python needed: the installer brings its own)
-- Nvidia GPU with **12 GB VRAM** or more, **32 GB RAM**, and free disk space per template (shown on its sheet; tens of GB)
+- Nvidia GPU with **12 GB VRAM** or more, **32 GB RAM** and **200 GB** of free disk space
 
 ## Licences
 

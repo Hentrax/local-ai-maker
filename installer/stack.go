@@ -31,7 +31,7 @@ type Stack struct {
 	MinDriver   string `json:"min_driver"`
 	MinVRAMGB   int    `json:"min_vram_gb"`
 	MinRAMGB    int    `json:"min_ram_gb"`
-	EstimatedGB int    `json:"estimated_gb"`
+	MinDiskGB   int    `json:"min_disk_gb"`
 	Python      struct {
 		Version string `json:"version"`
 		File
