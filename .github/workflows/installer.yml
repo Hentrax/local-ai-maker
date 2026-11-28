@@ -1,0 +1,35 @@
+name: installer
+
+on:
+  push:
+    paths: ["installer/**", ".github/workflows/installer.yml"]
+  pull_request:
+    paths: ["installer/**", ".github/workflows/installer.yml"]
+
+jobs:
+  go:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: installer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache-dependency-path: installer/go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Build installer.exe
+        run: go build -trimpath -ldflags "-s -w" -o installer.exe .
+        env:
+          GOOS: windows
+          GOARCH: amd64
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: installer.exe
+          path: installer/installer.exe

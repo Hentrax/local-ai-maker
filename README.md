@@ -26,6 +26,43 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
   updates only when you click (the previous stack is kept until the new one has generated once).
 - Already have ComfyUI or llama.cpp? You can point Settings to your own installation instead.
 
+## Install
+
+1. Download `installer.exe` from the [releases](../../releases) page.
+2. Double-click it. A console window lists the steps and shows each download's progress; the journal is
+   written to `%LOCALAPPDATA%\local-ai-maker\install.log`.
+3. Open **Local AI Maker** from the Start menu.
+
+The installer checks your machine first (Nvidia GPU with 12 GB VRAM or more, a driver recent enough for
+CUDA 13, 32 GB RAM, free disk) and stops with a readable message if it is not enough (`--force` tries anyway).
+
+**What it installs, and where.** Everything goes under `%LOCALAPPDATA%\local-ai-maker\`, nothing system-wide
+and no administrator rights: a private Python 3.11 and `uv`, the reader in its own environment, ComfyUI at a
+pinned commit with its own environment (torch 2.11 for CUDA 13 and dependencies pinned by hash), the official
+llama.cpp CUDA build and a static ffmpeg. The only thing outside that folder is the Start menu shortcut. Model
+weights go to `models\`, generated publications to `output\`.
+
+**Safe to interrupt.** Every download resumes where it stopped, every file is checked against a pinned sha256
+before it is unpacked, and a step that is already done and intact is skipped when you run it again.
+
+**Unsigned for now.** Windows SmartScreen will warn about an unknown publisher: click **More info**, then
+**Run anyway**. The installer is open source (`installer/`) and its pinned versions are in `installer/stack.json`.
+
+**Other commands** (`installer.exe <command>`):
+
+| Command | What it does |
+|---|---|
+| `fetch --manifest template.json` | downloads the models of an exported template (resumable, sha256 verified; set `HF_TOKEN` for gated models) |
+| `update --stack N` | installs stack N next to the current one and switches to it |
+| `rollback` | goes back to the previous stack |
+| `status` | shows what is installed and whether each part is intact |
+
+A *stack* is a set of versions tested together (`stack.json`). On `update`, the previous stack is kept until the
+reader writes `validated.json` (`{"stack": N}`) after the new one has produced a generation; the installer then
+removes the old one.
+
+**Uninstall:** delete `%LOCALAPPDATA%\local-ai-maker\` and the Start menu shortcut.
+
 ## Requirements
 
 - Windows 11 (no Python needed: the installer brings its own)
