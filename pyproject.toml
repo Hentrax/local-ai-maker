@@ -16,6 +16,9 @@ dependencies = [
     "psutil",
     "requests",
     "keyring",
+    "pillow",
+    "numpy",
+    "pilmoji",
 ]
 
 [project.optional-dependencies]

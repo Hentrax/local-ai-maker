@@ -5,6 +5,3 @@ __pycache__/
 *.egg-info/
 build/
 dist/
-# shared/ is copied in by the author's export script; only its README is tracked
-shared/*
-!shared/README.md

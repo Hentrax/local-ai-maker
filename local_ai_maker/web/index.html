@@ -47,8 +47,11 @@
       <h3>Generate</h3>
       <div class="row">
         <button id="gen" class="primary">Generate</button>
+        <button id="gen-stop" hidden>Stop</button>
         <span id="gen-info" class="muted"></span>
       </div>
+      <progress id="gen-bar" value="0" max="1" hidden></progress>
+      <div id="gen-result" hidden></div>
       <p class="muted">Creates one publication (files + caption) in your output folder. Nothing is ever posted.</p>
     </div>
   </section>

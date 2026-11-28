@@ -79,18 +79,26 @@ $("dl").onclick = async () => {
 let genTimer = null;
 $("gen").onclick = async () => {
   showError("");
+  $("gen-result").hidden = true;
   try { await api("/api/generate", {}); } catch (e) { return showError(e.message); }
-  $("gen").disabled = true;
+  $("gen").disabled = true; $("gen-stop").hidden = false; $("gen-bar").hidden = false;
   clearInterval(genTimer);
   genTimer = setInterval(async () => {
     const g = await api("/api/generate/status");
     $("gen-info").textContent = g.message;
+    const m = /^Step (\d+) of (\d+)/.exec(g.message || "");
+    if (m) { $("gen-bar").max = Number(m[2]); $("gen-bar").value = Number(m[1]) - 1; }
     if (g.state === "running") return;
-    clearInterval(genTimer); $("gen").disabled = false;
-    if (g.state === "unavailable" || g.state === "error") showError(g.message);
-    if (g.state === "done") $("gen-info").textContent = "Done: " + JSON.stringify(g.result);
+    clearInterval(genTimer); $("gen").disabled = false; $("gen-stop").hidden = true; $("gen-bar").hidden = true;
+    if (g.state === "error") showError(g.message);
+    if (g.state === "done") {
+      $("gen-info").textContent = "Done.";
+      $("gen-result").hidden = false;
+      $("gen-result").innerHTML = `<p>Saved in <code>${esc(g.result.dir)}</code></p><p>${g.result.files.map(esc).join(", ")}</p><pre>${esc(g.result.caption)}</pre>`;
+    }
   }, 700);
 };
+$("gen-stop").onclick = async () => { $("gen-stop").disabled = true; await api("/api/generate/stop", {}); setTimeout(() => { $("gen-stop").disabled = false; }, 3000); };
 
 // ---------- settings ----------
 const fields = [

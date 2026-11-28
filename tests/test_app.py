@@ -37,7 +37,7 @@ def test_open_refused_template_gives_message_and_action(client, sample_doc, tmp_
     assert "9.0.0" in r.json()["detail"]["message"] and r.json()["detail"]["action"]
 
 
-def test_generate_reports_pipeline_not_wired(client, sample_doc, tmp_path):
+def test_generate_reports_what_is_missing_in_the_settings(client, sample_doc, tmp_path):
     p = tmp_path / "t.json"
     p.write_text(json.dumps(sample_doc))
     client.post("/api/template/open", json={"path": str(p)})
@@ -47,7 +47,11 @@ def test_generate_reports_pipeline_not_wired(client, sample_doc, tmp_path):
         if st["state"] != "running":
             break
         time.sleep(0.05)
-    assert st["state"] == "unavailable" and "shared package" in st["message"]
+    assert st["state"] == "error" and "is not set" in st["message"]
+
+
+def test_stop_without_a_generation_is_harmless(client):
+    assert client.post("/api/generate/stop").json() == {"ok": True}
 
 
 def test_settings_never_expose_token(client):

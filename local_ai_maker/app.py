@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, hardware, models, pipeline, stack, template_file
+from .comfy_exec import Cancelled
 from . import settings as _settings
 from .journal import log, tail
 
@@ -23,6 +24,7 @@ class State:
         self.progress = models.Progress()
         self.gen = {"state": "idle", "message": "", "result": None}
         self.lock = threading.Lock()
+        self.stop = threading.Event()
 
 
 def _gib(n) -> float | None:
@@ -139,6 +141,7 @@ def create_app(state: State | None = None) -> FastAPI:
             if state.gen["state"] == "running":
                 return {"ok": True, "already": True}
             state.gen = {"state": "running", "message": "", "result": None}
+            state.stop.clear()
         doc, settings = state.doc, _settings.load()
 
         def step(label: str, fraction: float = 0.0):
@@ -148,19 +151,26 @@ def create_app(state: State | None = None) -> FastAPI:
 
         def work():
             try:
-                result = pipeline.run(doc, settings, step)
+                result = pipeline.run(doc, settings, step, state.stop)
                 with state.lock:
                     state.gen = {"state": "done", "message": "", "result": result}
-            except NotImplementedError as exc:
-                log(f"Generate: {exc}")
+            except Cancelled:
                 with state.lock:
-                    state.gen = {"state": "unavailable", "message": str(exc), "result": None}
+                    state.gen = {"state": "stopped", "message": "Stopped.", "result": None}
             except Exception as exc:
                 log(f"Generate failed: {exc}")
                 with state.lock:
                     state.gen = {"state": "error", "message": str(exc), "result": None}
 
         threading.Thread(target=work, daemon=True).start()
+        return {"ok": True}
+
+    @app.post("/api/generate/stop")
+    def generate_stop():
+        state.stop.set()
+        with state.lock:
+            if state.gen["state"] == "running":
+                state.gen["message"] = "Stopping..."
         return {"ok": True}
 
     @app.get("/api/generate/status")

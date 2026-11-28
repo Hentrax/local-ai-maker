@@ -1,0 +1,129 @@
+{
+  "program_commit": "364ab6fc4d00109a88b67b8c1a662c58e751fdaf",
+  "files": [
+    {
+      "path": "config.py",
+      "sha256": "358045e460e4f833f6f3022cc16bb21242508e0acad3e6ef03fd81d6d01236c2"
+    },
+    {
+      "path": "content/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "content/colors.py",
+      "sha256": "3cb98a4406d69790ed777b296ad78a69cb1e522438f0d4071ea64757db7d5704"
+    },
+    {
+      "path": "content/emoji.py",
+      "sha256": "0801fe7110a2f05dc9046d97dc27a186d76989a3865f197a5b83bfd54b157915"
+    },
+    {
+      "path": "content/fonts.py",
+      "sha256": "814f9e81f9ba4fcd4ea99ef409b074bc4d21d86a16fc95254d7c086bc771b59d"
+    },
+    {
+      "path": "content/paths.py",
+      "sha256": "9e6291e9de56b8264fb8b5eed79a373330f2a9bb133f795a7d662100ec9059e5"
+    },
+    {
+      "path": "content/story.py",
+      "sha256": "9bf2ec07b1bb9aa6952d2a4e5107581769258863d56f03bfb207745b738daeb2"
+    },
+    {
+      "path": "core/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "core/file_lock.py",
+      "sha256": "157006e01193d9c6c077ed6d0ee6d964bd54a63483a0a5c4921b42d99bd3836a"
+    },
+    {
+      "path": "core/log_utils.py",
+      "sha256": "ccbef844ec48d19596af42d49bc9c4db704095fd80c92d1b0661c7626cc3b698"
+    },
+    {
+      "path": "core/pipeline_settings.py",
+      "sha256": "3b2b98713963481472d3821a2b27e3b3db1516682421d306f42df2d605505421"
+    },
+    {
+      "path": "core/untrusted.py",
+      "sha256": "65be61aabc604228c808a74df960050e06e44389476c2aea2704800f59e15950"
+    },
+    {
+      "path": "generation/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "generation/audio_mux.py",
+      "sha256": "8f26a897570dcc769f1b385dc9d746eefe216858e805325af7af76415b7b7e08"
+    },
+    {
+      "path": "generation/comfy_client.py",
+      "sha256": "149b71485592bfd26c74bd3bc576dfee838f1eeb2a14c935ca182e4eba9a8724"
+    },
+    {
+      "path": "generation/exported_template.py",
+      "sha256": "0ffd6eb9ec24a8d94ab836fe9131b1445e1c6835f42872b0dc0e44c0704d5ae1"
+    },
+    {
+      "path": "generation/formats.py",
+      "sha256": "39b55e8ba68ca581acbf32d392868470855a1ef1c7d7fd24c77b5e9f28f3d02b"
+    },
+    {
+      "path": "generation/holes.py",
+      "sha256": "a66a30931dcc73cf21e2559213ee2672ec49337dd3b2d6a47cf0dee27b5fe644"
+    },
+    {
+      "path": "generation/image_core.py",
+      "sha256": "a3c768a3ee4cd606cc556f3305e8e3c0b47d9bdb1a5807afb0c8834bdc387968"
+    },
+    {
+      "path": "generation/music_clip_settings.py",
+      "sha256": "bce9333422fbcb680457f2089e8334c787180233d416175024731a8a6d393e28"
+    },
+    {
+      "path": "generation/music_core.py",
+      "sha256": "173572692870b249df744c39727bc342b1fec616e34f060bc66f2c9b47f16455"
+    },
+    {
+      "path": "generation/prompt_builder.py",
+      "sha256": "c807648499dbaaafc74e2c652346d5a84ee2c3213a68ebb9650fe045a9658b3d"
+    },
+    {
+      "path": "generation/prompt_fields.py",
+      "sha256": "5dcd4bab5e63e15d26d1cdca8eecf91f9beed3882354d3ed2ba7d465afcbe786"
+    },
+    {
+      "path": "generation/prompt_levels.py",
+      "sha256": "cb95e7602790b7cdc04d6ef1f8aa5cf59d2350de153f25eb642f904f9bb01890"
+    },
+    {
+      "path": "generation/publication_plan.py",
+      "sha256": "d6dc8a2642436fdeb6de2dac01df8e9ea71a9de6516e475d597ee24327512cd8"
+    },
+    {
+      "path": "generation/publication_writer.py",
+      "sha256": "0b34da53c80bd57a6ce0e4fbda68d0d3b23859a1455d019e282db0476ba394d6"
+    },
+    {
+      "path": "generation/slide_render.py",
+      "sha256": "f4182dfa164f6947ebb9cb6edad701faf662b6e91e0525c288fc5163b493ec26"
+    },
+    {
+      "path": "generation/template_catalog.py",
+      "sha256": "e9d6f4ed9467bb0d842dd704df265d19064f5bd00e76cf7d3c1fc2602c2ed512"
+    },
+    {
+      "path": "generation/video_assembly.py",
+      "sha256": "c7da88d0a736c48256da6dfa6d59902011515413ad3acce5b13097bb0c6ef062"
+    },
+    {
+      "path": "generation/video_core.py",
+      "sha256": "7ef5b3e2caa128424a7443983213dd5ba865cee6cd5bcbaf665dc594ec77ee1f"
+    },
+    {
+      "path": "generation/video_loop.py",
+      "sha256": "e0ddb662b1a706c699951f6a698251321ee04f322d4a19a134934a1dc55b90fe"
+    }
+  ]
+}

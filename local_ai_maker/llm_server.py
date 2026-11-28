@@ -74,6 +74,20 @@ class LlamaServer:
         resp.raise_for_status()
         return resp.json().get("content", "")
 
+    def chat(self, prompt: str, schema: dict | None = None, max_tokens: int = 32768,
+             temperature: float = 0.7, no_think: bool = False, timeout: float = 1800) -> str:
+        """One user message through the model's chat template (instruct models need it), the answer
+        constrained to `schema` when given."""
+        body = {"model": "local", "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": max_tokens, "temperature": temperature}
+        if schema is not None:
+            body["response_format"] = {"type": "json_schema", "json_schema": {"name": "response", "schema": schema}}
+        if no_think:
+            body["chat_template_kwargs"] = {"enable_thinking": False}
+        resp = requests.post(self.base_url + "/v1/chat/completions", json=body, timeout=timeout)
+        resp.raise_for_status()
+        return (resp.json()["choices"][0]["message"].get("content") or "")
+
     def complete_json(self, prompt: str, schema: dict, **kw) -> dict:
         return json.loads(self.complete(prompt, schema, **kw))
 
