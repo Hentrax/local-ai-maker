@@ -40,7 +40,23 @@
       "url": "https://download-r2.pytorch.org/whl/cu130/torchvision-0.26.0%2Bcu130-cp311-cp311-win_amd64.whl",
       "sha256": "d019b9d02433515d59ad403d8a6f521da7844c030d6c8003eeec39e15e59f9fa",
       "size": 8613518
-    }
+    },
+    "extra_wheels": [
+      {
+        "name": "triton-windows",
+        "version": "3.7.1.post27",
+        "url": "https://files.pythonhosted.org/packages/26/f5/0f5eaf48abc0c9900f600dbdfa8139e678aa7d47dc1da51b0541979e96df/triton_windows-3.7.1.post27-cp311-cp311-win_amd64.whl",
+        "sha256": "b739bd7d39f919280294d8af172a90aa2f17a4377bfbca2ea30a8afae61d5eaa",
+        "size": 49679173
+      },
+      {
+        "name": "sageattention",
+        "version": "2.2.0+cu130torch2.10.0andhigher.post5",
+        "url": "https://github.com/woct0rdho/SageAttention/releases/download/v2.2.0-windows.post5/sageattention-2.2.0+cu130torch2.10.0andhigher.post5-cp310-abi3-win_amd64.whl",
+        "sha256": "2262bfebb5466a4ed979613bd24ba674aceacb5fed6b43d8d6e4b847d1742943",
+        "size": 16652481
+      }
+    ]
   },
   "llamacpp": {
     "build": "b12418",

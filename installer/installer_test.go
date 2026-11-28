@@ -466,3 +466,21 @@ func TestExtraModelPaths(t *testing.T) {
 		t.Fatalf("bad yaml:\n%s", y)
 	}
 }
+
+func TestStackPinsTheSageAttentionWheels(t *testing.T) {
+	s, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, w := range s.ComfyUI.ExtraWheels {
+		names[w.Name] = true
+	}
+	if !names["sageattention"] || !names["triton-windows"] {
+		t.Fatalf("ComfyUI runs with --use-sage-attention: both wheels must be pinned, got %v", names)
+	}
+	s.ComfyUI.ExtraWheels[0].SHA256 = ""
+	if err := s.Validate(); err == nil {
+		t.Fatal("an extra wheel without sha256 must be refused")
+	}
+}

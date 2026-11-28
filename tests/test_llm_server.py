@@ -22,3 +22,11 @@ def test_build_command_drops_options_we_own():
 def test_build_command_keeps_flags_without_value():
     cmd = ls.build_command("s", "m", 1, 2, "--mlock --threads 4")
     assert "--mlock" in cmd and "--threads" in cmd
+
+
+def test_comfy_command_takes_the_template_args_but_not_our_options():
+    from local_ai_maker import comfy_server as cs
+    cmd = cs.build_command("py", 9000, ["--use-sage-attention", "--port", "1", "--fast", "fp16_accumulation"])
+    assert cmd == ["py", "main.py", "--listen", "127.0.0.1", "--port", "9000",
+                   "--use-sage-attention", "--fast", "fp16_accumulation"]
+    assert cs.build_command("py", 9000) == ["py", "main.py", "--listen", "127.0.0.1", "--port", "9000"]

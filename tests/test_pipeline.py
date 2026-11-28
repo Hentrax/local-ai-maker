@@ -132,7 +132,7 @@ class FakeEngines:
             self.events.append("llm:stop")
 
     @contextlib.contextmanager
-    def comfy(self, settings, stop):
+    def comfy(self, doc, settings, stop):
         self.events.append("comfy:start")
         self.runner = FakeRunner(self.root, stop, self.events)
         try:

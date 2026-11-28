@@ -60,6 +60,14 @@ type Stack struct {
 			Version string `json:"version"`
 			File
 		} `json:"torchvision"`
+		// Wheels outside PyPI's hashed lock (sage-attention, triton): downloaded like torch
+		// (resumable, sha256) and installed with --no-deps. ComfyUI needs them for the launch
+		// arguments the templates were tested with (--use-sage-attention).
+		ExtraWheels []struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+			File
+		} `json:"extra_wheels"`
 	} `json:"comfyui"`
 	LlamaCpp struct {
 		Build string `json:"build"`
@@ -80,6 +88,9 @@ func (s *Stack) Validate() error {
 		"python": s.Python.File, "uv": s.UV.File, "comfyui": s.ComfyUI.File,
 		"torch": s.ComfyUI.Torch.File, "torchvision": s.ComfyUI.Torchvision.File,
 		"llamacpp": s.LlamaCpp.File, "llamacpp.cudart": s.LlamaCpp.Cudart, "ffmpeg": s.FFmpeg.File,
+	}
+	for _, w := range s.ComfyUI.ExtraWheels {
+		need["wheel "+w.Name] = w.File
 	}
 	for name, f := range need {
 		if !strings.HasPrefix(f.URL, "https://") {

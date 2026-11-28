@@ -243,11 +243,20 @@ func (in *Installer) comfyEnv(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	wheels := []string{torch, tv}
+	for _, w := range s.ComfyUI.ExtraWheels {
+		path, err := in.fetch(ctx, w.File, w.Name)
+		if err != nil {
+			return err
+		}
+		wheels = append(wheels, path)
+	}
 	if err := in.uv(ctx, "venv", "--clear", "--python", p.Python(), p.ComfyVenv()); err != nil {
 		return err
 	}
-	ui.Say("      installing torch")
-	if err := in.uv(ctx, "pip", "install", "--python", p.ComfyPython(), "--no-deps", torch, tv); err != nil {
+	ui.Say("      installing torch and the pinned extra wheels")
+	args := append([]string{"pip", "install", "--python", p.ComfyPython(), "--no-deps"}, wheels...)
+	if err := in.uv(ctx, args...); err != nil {
 		return err
 	}
 	lockFile := filepath.Join(p.Dir, "comfyui-lock.txt")

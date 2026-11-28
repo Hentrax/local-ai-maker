@@ -7,8 +7,22 @@ from . import procs
 from .journal import log
 
 
-def build_command(comfy_python: str, port: int) -> list[str]:
-    return [comfy_python, "main.py", "--listen", "127.0.0.1", "--port", str(port)]
+_OWNED = {"--listen", "--port"}      # set here, never taken from a template
+
+
+def build_command(comfy_python: str, port: int, extra=()) -> list[str]:
+    """`extra`: the launch arguments the template was tested with (`requires.stack.comfyui_args`),
+    minus the options we set ourselves."""
+    args, skip = [], False
+    for a in extra or ():
+        if skip:
+            skip = False
+            continue
+        if a in _OWNED:
+            skip = True
+            continue
+        args.append(str(a))
+    return [comfy_python, "main.py", "--listen", "127.0.0.1", "--port", str(port), *args]
 
 
 def is_up(port: int) -> bool:
@@ -19,8 +33,9 @@ def is_up(port: int) -> bool:
 
 
 class ComfyServer:
-    def __init__(self, settings):
+    def __init__(self, settings, extra_args=()):
         self.settings = settings
+        self.extra_args = list(extra_args or ())
         self.port = settings.comfy_port
         self.proc = None
         self.owned = False
@@ -34,8 +49,8 @@ class ComfyServer:
             log(f"Reusing the ComfyUI already open on port {self.port} (it will be left running)")
             return
         self.port = procs.free_port()
-        log(f"Starting ComfyUI on port {self.port}")
-        self.proc = procs.spawn(build_command(self.settings.comfyui_python, self.port),
+        log(f"Starting ComfyUI on port {self.port} {' '.join(self.extra_args)}".rstrip())
+        self.proc = procs.spawn(build_command(self.settings.comfyui_python, self.port, self.extra_args),
                                 cwd=self.settings.comfyui_dir)
         self.owned = True
         try:

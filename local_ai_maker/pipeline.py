@@ -96,9 +96,10 @@ class Engines:
             server.stop()
 
     @contextlib.contextmanager
-    def comfy(self, settings, stop: threading.Event):
-        """Yields a `ComfyRunner`."""
-        server = ComfyServer(settings)
+    def comfy(self, doc: dict, settings, stop: threading.Event):
+        """Yields a `ComfyRunner`; ComfyUI starts with the arguments the template was tested with."""
+        stack = (doc.get("requires") or {}).get("stack") or {}
+        server = ComfyServer(settings, stack.get("comfyui_args") or ())
         server.start()
         try:
             yield ComfyRunner(server.base_url, settings.comfyui_dir, stop, server.proc)
@@ -192,7 +193,7 @@ class _Run:
 
     def comfy_runner(self, timeout_s: int) -> ComfyRunner:
         if self.comfy is None:
-            self.comfy = self.comfy_stack.enter_context(self.engines.comfy(self.settings, self.stop))
+            self.comfy = self.comfy_stack.enter_context(self.engines.comfy(self.doc, self.settings, self.stop))
         self.comfy.timeout_s = timeout_s
         return self.comfy
 
