@@ -42,6 +42,8 @@ class Settings:
     output_dir: str = ""
     comfy_port: int = 8188
     reuse_comfy: bool = False
+    installer: str = ""           # installer.exe, copied next to the reader by the bootstrap
+    own_engines: bool = False     # "use my own ComfyUI / llama.cpp": the paths above are the user's
 
     def problems(self) -> list[str]:
         """Missing or wrong paths, as messages. Nothing is installed here."""

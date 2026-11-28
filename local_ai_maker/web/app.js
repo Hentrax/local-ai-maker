@@ -1,6 +1,47 @@
+"use strict";
+// Local AI Maker: one page, five views. No framework, no network: everything comes from 127.0.0.1.
+// Text that comes from a template or a model is only ever put in the page with textContent (see h()).
+
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const native = () => (window.pywebview && window.pywebview.api) || null;
+
+// ---------- small helpers ----------
+const ICONS = {
+  wand: '<path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M3 21l9-9M12.2 6.2 11 5"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-5-5L5 21"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  check: '<path d="m5 12 5 5L20 7"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  upload: '<path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  download: '<path d="M12 4v12m0 0-4-4m4 4 4-4M4 20h16"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>', play: '<path d="m8 5 11 7-11 7z"/>',
+  left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>',
+  chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  text: '<path d="M4 6h16M4 12h10M4 18h14"/>', film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>', alert: '<path d="M12 9v4m0 4h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+};
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "i"); svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = ICONS[name] || "";            // static strings from the table above, never user text
+  return svg;
+}
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "text") el.textContent = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const btn = (label, props, ic) => h("button", props, ic ? icon(ic) : null, label);
 
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -11,132 +52,495 @@ async function api(path, body) {
   }
   return data;
 }
+function banner(msg, kind) {
+  const b = $("banner");
+  b.textContent = msg || ""; b.hidden = !msg; b.className = "banner" + (kind ? " " + kind : "");
+}
+function fmtBytes(n) {
+  if (!n) return "0 B";
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0, v = n;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return (v >= 100 || i === 0 ? v.toFixed(0) : v.toFixed(1)) + " " + u[i];
+}
+function fmtEta(s) {
+  if (s == null || !isFinite(s)) return "";
+  if (s < 10) return "a few seconds left";
+  if (s < 60) return Math.round(s / 5) * 5 + " seconds left";
+  const m = Math.round(s / 60);
+  if (m < 60) return `about ${m} min left`;
+  return `about ${Math.floor(m / 60)} h ${m % 60} min left`;
+}
+function bar(fraction, opts = {}) {
+  const el = h("div", { class: "bar" + (opts.big ? " big" : "") + (opts.live ? " live" : "") + (opts.kind ? " " + opts.kind : "") + (fraction == null ? " indeterminate" : ""),
+    role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": opts.label || "Progress" }, h("i"));
+  if (fraction != null) { el.firstChild.style.width = Math.max(0, Math.min(1, fraction)) * 100 + "%"; el.setAttribute("aria-valuenow", Math.round(fraction * 100)); }
+  return el;
+}
+function pill(text, kind) { return h("span", { class: "pill" + (kind ? " " + kind : "") }, text); }
+function notice(kind, title, detail, ic) {
+  return h("div", { class: "notice " + kind, role: kind === "bad" ? "alert" : null }, icon(ic || (kind === "ok" ? "check" : "alert")),
+    h("div", null, h("strong", { text: title }), detail ? h("span", { text: detail }) : null));
+}
 
-function showError(msg) { $("error").textContent = msg || ""; $("error").hidden = !msg; }
-
-const views = { template: "view-template", settings: "view-settings", log: "view-log" };
+// ---------- navigation ----------
+const NAV = { create: ["wand", "Create"], gallery: ["image", "Gallery"], settings: ["gear", "Settings"], log: ["list", "Journal"] };
+let current = "create";
+let setupNeeded = false;
+for (const b of document.querySelectorAll("#nav button")) {
+  const [ic, label] = NAV[b.dataset.view];
+  b.append(icon(ic), h("span", { text: label }));
+  b.onclick = () => show(b.dataset.view);
+}
 function show(name) {
-  for (const [k, id] of Object.entries(views)) {
-    $(id).hidden = k !== name;
-    $("nav-" + k).classList.toggle("active", k === name);
+  current = name;
+  const target = setupNeeded && name === "create" ? "setup" : name;
+  for (const v of ["setup", "create", "gallery", "settings", "log"]) $("view-" + v).hidden = v !== target;
+  for (const b of document.querySelectorAll("#nav button")) {
+    const on = b.dataset.view === name;
+    b.classList.toggle("active", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
+  banner("");
+  if (target === "setup") startSetup();
+  if (name === "gallery") loadGallery();
   if (name === "settings") loadSettings();
   if (name === "log") loadLog();
 }
-for (const k of Object.keys(views)) $("nav-" + k).onclick = () => show(k);
-
-// ---------- template sheet ----------
-const stateLabel = { present: ["present", "ok"], absent: ["missing", "warn"], wrong_size: ["wrong size", "bad"], corrupt: ["corrupt", "bad"] };
-
-function renderSheet(s) {
-  $("sheet").hidden = false;
-  $("s-name").textContent = s.name;
-  const m = s.measured;
-  $("s-meta").textContent = `Format: ${s.format} · ` + (m ? `median views ${m.median_views} (n=${m.n}, ${m.window || ""} ${m.period || ""})` : "not measured");
-  $("s-desc").textContent = s.description || "";
-  const hw = s.hardware, r = hw.required;
-  let html = `<p class="muted">Required: Nvidia GPU, ${r.vram_gb ?? "?"} GB VRAM, ${r.ram_gb ?? "?"} GB RAM, ~${r.disk_gb ?? "?"} GB disk.</p>`;
-  html += hw.problems.length ? hw.problems.map((p) => `<p class="bad">${esc(p)}</p>`).join("") : `<p class="ok">This machine meets the requirements.</p>`;
-  html += s.setting_problems.map((p) => `<p class="warn">${esc(p)}</p>`).join("");
-  $("s-hw").innerHTML = html;
-  $("s-models").querySelector("tbody").innerHTML = s.models.map((m) => {
-    const [label, cls] = stateLabel[m.state] || [m.state, ""];
-    const lic = m.license_url ? `<a href="${esc(m.license_url)}" target="_blank" rel="noopener">${m.gated ? "accept licence (token needed)" : "licence"}</a>` : "";
-    return `<tr><td>${esc(m.role)}</td><td>${esc(m.file)}</td><td>${m.size_gb ?? "?"} GB</td><td class="${cls}">${label}</td><td>${lic}</td></tr>`;
-  }).join("");
-  $("dl-info").textContent = s.missing_gb ? `${s.missing_gb} GB to download` : "Everything is present";
-  $("dl").disabled = !s.missing_gb;
-  $("s-stack").querySelector("tbody").innerHTML = s.stack.map((x) =>
-    `<tr><td>${esc(x.name)}</td><td>${esc(x.required)}</td><td>${esc(x.installed || "not found")}</td><td class="${x.status === "up to date" ? "ok" : "warn"}">${esc(x.status)}</td></tr>`).join("");
+function lockNav(locked) {
+  setupNeeded = locked;
+  for (const b of document.querySelectorAll("#nav button")) b.disabled = locked && b.dataset.view === "gallery";
 }
 
-async function openTemplate() {
-  showError("");
-  try { renderSheet(await api("/api/template/open", { path: $("tpl-path").value.trim() })); }
-  catch (e) { showError(e.message); }
+// ================= SETUP ASSISTANT =================
+const COMP_ICON = { comfyui: "film", "comfyui-env": "layers", llamacpp: "text", ffmpeg: "tool" };
+const S = { built: false, data: null, job: null, timer: null, sig: "", force: false, finished: false };
+
+function buildSetup() {
+  const v = $("view-setup");
+  S.machine = h("div", { class: "card" });
+  S.list = h("div", { class: "files" });
+  S.overall = h("div", { class: "card flat", hidden: true });
+  S.error = h("div", { hidden: true });
+  S.actions = h("div", { class: "row spread" });
+  S.logBox = h("pre"); S.logWrap = h("details", { class: "log" }, h("summary", { text: "Show details" }), S.logBox);
+  S.own = h("p", { class: "muted" }, "Already have ComfyUI and llama.cpp? ",
+    btn("Use my own installation", { class: "link", onclick: useOwn }));
+  v.replaceChildren(
+    h("div", { class: "head" }, h("h1", { id: "h-setup", text: "Let's set up your engines" }),
+      h("p", { text: "Local AI Maker runs entirely on your computer. A few engines have to be installed once. They go in your user folder, nothing is installed system-wide, and you can stop and resume at any time." })),
+    S.machine,
+    h("div", { class: "row spread" }, h("h3", { text: "What will be installed" })),
+    S.list, S.overall, S.error, S.actions, S.logWrap, S.own);
+  S.built = true;
 }
-$("tpl-open").onclick = openTemplate;
-$("tpl-browse").onclick = async () => { const n = native(); if (n) { const p = await n.pick_file(); if (p) { $("tpl-path").value = p; openTemplate(); } } };
 
-let dlTimer = null;
-$("dl").onclick = async () => {
-  showError("");
-  try { await api("/api/models/download", {}); } catch (e) { return showError(e.message); }
-  $("dl-bar").hidden = false;
-  clearInterval(dlTimer);
-  dlTimer = setInterval(async () => {
-    const p = await api("/api/models/progress");
-    $("dl-bar").max = p.total || 1; $("dl-bar").value = p.done;
-    $("dl-info").textContent = p.state === "running" ? `Downloading ${p.current} (${(p.done / 1e9).toFixed(2)} / ${(p.total / 1e9).toFixed(2)} GB)` : p.state;
-    if (p.state !== "running") {
-      clearInterval(dlTimer);
-      if (p.state === "error") showError(p.error);
-      renderSheet(await api("/api/template?verify=true"));
+async function startSetup(refresh) {
+  if (!S.built) buildSetup();
+  try { S.data = await api("/api/setup/status" + (refresh ? "?refresh=true" : "")); }
+  catch (e) { return banner(e.message); }
+  const d = S.data;
+  if (d.mode !== "installer" || !d.needs_setup) {
+    if (!S.job || S.job.state !== "done") { lockNav(false); show("create"); return; }
+  }
+  lockNav(true);
+  renderSetup();
+  pollSetup();
+}
+
+function useOwn() {
+  api("/api/setup/own", { own: true }).then(() => { lockNav(false); show("settings"); banner("Point Local AI Maker to your ComfyUI and llama.cpp below.", "info"); }).catch((e) => banner(e.message));
+}
+
+function stepOf(id) { return S.job && S.job.steps.find((s) => s.id === id); }
+
+function compCard(c) {
+  const st = stepOf(c.id);
+  let kind = "", state = pill("To install"), meter = null, cls = "comp";
+  if (c.state === "done" || (st && (st.state === "done" || st.state === "skipped"))) { cls += " done"; state = pill("Installed", "ok"); }
+  else if (st && st.state === "running") {
+    const f = st.total ? st.done / st.total : null;
+    state = pill(f != null ? Math.floor(f * 100) + "%" : "Installing", "accent");
+    meter = h("div", { class: "meter" }, bar(f, { live: true, label: c.name }),
+      h("div", { class: "stat", text: [st.total ? `${fmtBytes(st.done)} / ${fmtBytes(st.total)}` : st.label || "Working...", st.speed ? fmtBytes(st.speed) + "/s" : "", fmtEta(st.eta_s)].filter(Boolean).join("  ·  ") }),
+      st.label ? h("div", { class: "stat", text: st.label }) : null);
+  } else if (st && st.state === "error") { cls += " error"; state = pill("Failed", "bad"); }
+  else if (S.job && S.job.state === "running") state = pill("Waiting");
+  return h("div", { class: cls }, h("div", { class: "ic" }, icon(COMP_ICON[c.id] || "tool")),
+    h("div", { class: "name" }, c.name, c.version ? pill(c.version) : null, c.size ? h("span", { class: "stat", text: fmtBytes(c.size) }) : null),
+    state, h("div", { class: "why", text: c.purpose }), meter);
+}
+
+function renderSetup() {
+  const d = S.data, job = S.job, running = job && job.state === "running";
+  // machine
+  const rows = (d.machine && d.machine.rows) || [];
+  const sig = JSON.stringify([rows, d.verdict]);
+  if (sig !== S.sig) {
+    S.sig = sig;
+    S.machine.replaceChildren(h("h3", { text: "Your computer" }),
+      d.verdict ? notice(d.verdict.level === "ok" ? "ok" : "bad", d.verdict.title, d.verdict.detail) : null,
+      h("div", { class: "hw" }, rows.map((r) => h("div", { class: r.ok ? "ok" : "bad" },
+        h("div", { class: "tag" }, icon(r.ok ? "check" : "x"), r.label), h("b", { text: r.found }), h("small", { text: "needs " + r.need })))),
+      d.verdict && d.verdict.level !== "ok" ? h("label", { class: "check" },
+        h("input", { type: "checkbox", id: "force", onchange: (e) => { S.force = e.target.checked; renderSetup(); } }),
+        h("span", { text: "Install anyway. I understand it may not work on this computer." })) : null);
+    if (S.force && $("force")) $("force").checked = true;
+  }
+  S.list.replaceChildren(...d.components.map(compCard));
+
+  // overall bar
+  const todoSize = d.total_bytes;
+  S.overall.hidden = !job || job.state === "idle";
+  if (!S.overall.hidden) {
+    const f = job.total ? job.done / job.total : null;
+    S.overall.replaceChildren(
+      h("div", { class: "row spread" }, h("strong", { text: job.state === "done" ? "Everything is installed" : job.state === "error" ? "Installation stopped" : job.state === "stopped" ? "Paused" : "Installing" }),
+        h("span", { class: "stat", text: [job.total ? `${fmtBytes(job.done)} of ${fmtBytes(job.total)}` : "", running ? fmtEta(job.eta_s) : ""].filter(Boolean).join("  ·  ") })),
+      bar(job.state === "done" ? 1 : f, { big: true, live: running, kind: job.state === "error" ? "bad" : job.state === "done" ? "ok" : "", label: "Overall installation" }));
+  }
+  // error
+  S.error.hidden = !(job && job.state === "error");
+  if (!S.error.hidden) S.error.replaceChildren(notice("bad", job.error.message, job.error.hint || "Check your connection and press Retry: the installer resumes where it stopped.", "alert"));
+  // log
+  S.logBox.textContent = job ? job.log.join("\n") : "";
+  S.logWrap.hidden = !job || !job.log.length;
+  // actions
+  const blocked = d.verdict && d.verdict.level !== "ok" && !S.force;
+  const label = `Install everything (${fmtBytes(todoSize)})`;
+  const finished = job && job.state === "done" && d.components.every((c) => c.state === "done");
+  const acts = [];
+  if (finished) acts.push(btn("Start creating", { class: "primary big", onclick: () => { S.job = null; lockNav(false); show("create"); } }, "wand"));
+  else if (running) acts.push(btn("Stop", { onclick: () => api("/api/setup/stop", {}) }, "stop"));
+  else if (job && job.state === "error") acts.push(btn("Retry", { class: "primary big", onclick: install }, "download"));
+  else acts.push(btn(job && job.state === "stopped" ? "Resume" : label, { class: "primary big", onclick: install, disabled: blocked }, "download"));
+  const key = acts[0].textContent + running + blocked;
+  const old = S.actions.firstChild;
+  if (!old || old.dataset.key !== key) { acts[0].dataset.key = key; S.actions.replaceChildren(...acts); }
+  S.own.hidden = !!running;
+}
+
+async function install() {
+  banner("");
+  try { await api("/api/setup/install", { force: S.force }); } catch (e) { return banner(e.message); }
+  S.finished = false;
+  pollSetup();
+}
+
+function pollSetup() {
+  clearInterval(S.timer);
+  const tick = async () => {
+    try { S.job = await api("/api/setup/progress"); } catch { return; }
+    if (S.job.state === "done" && !S.finished) {
+      S.finished = true;
+      S.data = await api("/api/setup/status?refresh=true");
+      if (S.data.components.every((c) => c.state === "done")) S.data.needs_setup = false;
     }
-  }, 700);
-};
+    if (!$("view-setup").hidden) renderSetup();
+    if (S.job.state !== "running") clearInterval(S.timer);
+  };
+  S.timer = setInterval(tick, 600);
+  tick();
+}
 
-let genTimer = null;
-$("gen").onclick = async () => {
-  showError("");
-  $("gen-result").hidden = true;
-  try { await api("/api/generate", {}); } catch (e) { return showError(e.message); }
-  $("gen").disabled = true; $("gen-stop").hidden = false; $("gen-bar").hidden = false;
-  clearInterval(genTimer);
-  genTimer = setInterval(async () => {
-    const g = await api("/api/generate/status");
-    $("gen-info").textContent = g.message;
-    const m = /^Step (\d+) of (\d+)/.exec(g.message || "");
-    if (m) { $("gen-bar").max = Number(m[2]); $("gen-bar").value = Number(m[1]) - 1; }
-    if (g.state === "running") return;
-    clearInterval(genTimer); $("gen").disabled = false; $("gen-stop").hidden = true; $("gen-bar").hidden = true;
-    if (g.state === "error") showError(g.message);
-    if (g.state === "done") {
-      $("gen-info").textContent = "Done.";
-      $("gen-result").hidden = false;
-      $("gen-result").innerHTML = `<p>Saved in <code>${esc(g.result.dir)}</code></p><p>${g.result.files.map(esc).join(", ")}</p><pre>${esc(g.result.caption)}</pre>`;
+// ================= CREATE =================
+const C = { built: false, summary: null, count: 3, fetchTimer: null, genTimer: null, gen: null, fetchJob: null };
+
+function buildCreate() {
+  const v = $("view-create");
+  C.drop = h("div", { class: "drop", id: "drop" },
+    h("div", { class: "big-i" }, icon("upload")),
+    h("strong", { text: "Drop a template here" }),
+    h("span", { class: "muted", text: "A template is a .json file exported from the author's pipeline." }),
+    h("div", { class: "row" }, btn("Choose a file", { class: "primary", onclick: chooseTemplate }, "folder")),
+    h("div", { class: "row", style: "width:min(520px,100%)" }, h("input", { type: "text", id: "tpl-path", "aria-label": "Path to a template", placeholder: "or paste the path to a template (.json)" }),
+      btn("Open", { onclick: () => openPath($("tpl-path").value.trim()) })));
+  for (const ev of ["dragenter", "dragover"]) C.drop.addEventListener(ev, (e) => { e.preventDefault(); C.drop.classList.add("over"); });
+  for (const ev of ["dragleave", "drop"]) C.drop.addEventListener(ev, (e) => { e.preventDefault(); C.drop.classList.remove("over"); });
+  C.drop.addEventListener("drop", onDrop);
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => e.preventDefault());
+  C.sheet = h("div", { class: "view" }); C.sheet.style.display = "grid";
+  v.replaceChildren(h("div", { class: "head" }, h("h1", { id: "h-create", text: "Create publications" }),
+    h("p", { text: "Open a template, choose how many publications you want, and generate them on your own computer. Nothing is ever posted: you get files and a caption." })),
+    C.drop, C.sheet);
+  C.built = true;
+}
+
+async function chooseTemplate() {
+  const n = native();
+  if (n) { const p = await n.pick_file(); if (p) openPath(p); }
+  else {
+    const input = h("input", { type: "file", accept: ".json,application/json" });
+    input.onchange = () => input.files[0] && readDropped(input.files[0]);
+    input.click();
+  }
+}
+function onDrop(e) { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) readDropped(f); }
+async function readDropped(file) {
+  banner("");
+  try { setSummary(await api("/api/template/upload", { name: file.name, text: await file.text() })); }
+  catch (e) { banner(e.message); }
+}
+async function openPath(path) {
+  banner("");
+  if (!path) return;
+  try { setSummary(await api("/api/template/open", { path })); } catch (e) { banner(e.message); }
+}
+function setSummary(s) { C.summary = s; C.fetchJob = null; C.gen = null; renderSheet(); }
+
+const FORMAT_LABEL = { story: "Image", image: "Image", video: "Video", carousel: "Carousel", reel: "Reel" };
+const MODEL_STATE = { present: ["Ready", "ok"], absent: ["Missing", "warn"], wrong_size: ["Wrong size", "bad"], corrupt: ["Corrupt", "bad"] };
+
+function renderSheet() {
+  const s = C.summary, box = C.sheet;
+  if (!s) { box.replaceChildren(); return; }
+  const m = s.measured, r = s.hardware.required;
+  const facts = h("div", { class: "facts" }, pill(FORMAT_LABEL[s.format] || s.format || "Publication", "accent"),
+    m ? pill(`Median ${Number(m.median_views).toLocaleString()} views (${m.n} posts)`, "ok") : pill("Views not measured"),
+    pill(`${r.vram_gb ?? "?"} GB video memory`), pill(`${r.ram_gb ?? "?"} GB RAM`), pill(`${r.disk_gb ?? "?"} GB disk`));
+  const hwNote = s.hardware.problems.length ? notice("bad", "This computer may not be able to run this template.", s.hardware.problems.join(" "))
+    : notice("ok", "This computer meets the requirements of this template.", "");
+  const missing = s.models.filter((x) => x.state !== "present");
+  const files = h("div", { class: "files" }, s.models.map(modelRow));
+  const dl = h("div", { class: "row spread" },
+    h("span", { class: "stat", text: missing.length ? `${missing.length} file${missing.length > 1 ? "s" : ""} to download, ${s.missing_gb ?? "?"} GB` : "All the models are on your computer." }),
+    missing.length ? h("div", { class: "row" }, btn("Stop", { id: "dl-stop", hidden: true, onclick: () => api("/api/models/stop", {}) }, "stop"),
+      btn(`Download missing models (${s.missing_gb ?? "?"} GB)`, { id: "dl", class: "primary", onclick: startFetch }, "download")) : null);
+  C.fetchNote = h("div", { hidden: true });
+  const problems = s.setting_problems.length ? notice("warn", "Some paths are not set.", s.setting_problems[0] + " Open Settings to fix it.") : null;
+  box.replaceChildren(
+    h("div", { class: "card" }, h("div", { class: "row spread" }, h("h2", { text: s.name }), facts),
+      s.description ? h("p", { class: "muted", text: s.description }) : null, hwNote),
+    h("div", { class: "card" }, h("h3", { text: "Models" }), files, dl, C.fetchNote),
+    problems,
+    generatePanel());
+  if (C.fetchJob && C.fetchJob.state === "running") renderFetch(C.fetchJob);
+  syncGenerate();
+}
+
+function modelRow(x) {
+  const [label, kind] = MODEL_STATE[x.state] || [x.state, ""];
+  return h("div", { class: "file", "data-file": x.file },
+    h("div", null, h("div", { class: "fn", text: x.file }), h("small", { text: `${x.role} · ${x.size_gb ?? "?"} GB` })),
+    h("div", { class: "row" }, x.license_url ? h("a", { href: x.license_url, target: "_blank", rel: "noopener", text: x.gated ? "Accept licence" : "Licence" }) : null,
+      pill(x.gated && x.state !== "present" ? label + " (token)" : label, kind), h("span", { class: "dlstate" })),
+    h("div", { class: "meter", hidden: true }));
+}
+
+async function startFetch() {
+  banner("");
+  try { await api("/api/models/download", {}); } catch (e) { return banner(e.message); }
+  clearInterval(C.fetchTimer);
+  C.fetchTimer = setInterval(async () => {
+    let job; try { job = await api("/api/models/progress"); } catch { return; }
+    C.fetchJob = job;
+    renderFetch(job);
+    if (job.state === "running") return;
+    clearInterval(C.fetchTimer);
+    if (job.state === "error" && job.error) banner(job.error.message + (job.error.hint ? " " + job.error.hint : ""));
+    try { C.summary = await api("/api/template?verify=true"); renderSheet(); } catch (e) { banner(e.message); }
+  }, 600);
+}
+
+function renderFetch(job) {
+  const running = job.state === "running";
+  if ($("dl")) $("dl").disabled = running;
+  if ($("dl-stop")) $("dl-stop").hidden = !running;
+  for (const st of job.steps || []) {
+    const row = C.sheet.querySelector(`[data-file="${CSS.escape(st.id)}"]`);
+    if (!row) continue;
+    const meter = row.querySelector(".meter");
+    if (st.state === "running") {
+      const f = st.total ? st.done / st.total : null;
+      meter.hidden = false;
+      meter.replaceChildren(bar(f, { live: true, label: st.id }),
+        h("div", { class: "stat", text: [st.total ? `${fmtBytes(st.done)} / ${fmtBytes(st.total)}` : "", st.speed ? fmtBytes(st.speed) + "/s" : "", fmtEta(st.eta_s)].filter(Boolean).join("  ·  ") }));
+    } else meter.hidden = true;
+    row.querySelector(".dlstate").textContent = st.state === "done" ? "downloaded" : st.state === "error" ? "failed" : st.state === "pending" && running ? "waiting" : "";
+  }
+  if (!job.steps || !job.steps.length) {                       // the built-in downloader: one overall bar
+    C.fetchNote.hidden = !running;
+    C.fetchNote.replaceChildren(bar(job.total ? job.done / job.total : null, { live: true, label: "Download" }),
+      h("div", { class: "stat", text: job.current ? `${job.current}  ·  ${fmtBytes(job.done)} / ${fmtBytes(job.total)}` : "" }));
+  }
+}
+
+function generatePanel() {
+  C.count = Math.min(20, Math.max(1, C.count));
+  C.countOut = h("output", { id: "count", "aria-live": "polite", text: String(C.count) });
+  const step = (d) => () => { C.count = Math.min(20, Math.max(1, C.count + d)); C.countOut.textContent = String(C.count); };
+  C.genBtn = btn("Generate", { id: "gen", class: "primary big", onclick: startGenerate }, "wand");
+  C.stopBtn = btn("Stop", { id: "gen-stop", hidden: true, onclick: stopGenerate }, "stop");
+  C.genView = h("div", { class: "card flat", hidden: true });
+  return h("div", { class: "card" }, h("h3", { text: "Generate" }),
+    h("div", { class: "row spread" },
+      h("div", { class: "row" }, h("span", { class: "muted", id: "count-label", text: "Publications" }),
+        h("div", { class: "stepper", role: "group", "aria-labelledby": "count-label" }, btn("−", { "aria-label": "One less", onclick: step(-1) }), C.countOut, btn("+", { "aria-label": "One more", onclick: step(1) }))),
+      h("div", { class: "row" }, C.stopBtn, C.genBtn)),
+    h("p", { class: "muted", text: "The texts are written first, then the images, videos and music. A publication that fails does not stop the others." }),
+    C.genView);
+}
+
+function syncGenerate() {
+  if (!C.summary || !C.genBtn) return;
+  const missing = C.summary.models.some((x) => x.state !== "present");
+  const running = C.gen && C.gen.state === "running";
+  C.genBtn.disabled = missing || running || C.summary.setting_problems.length > 0;
+  C.genBtn.title = missing ? "Download the missing models first." : "";
+  C.stopBtn.hidden = !running;
+}
+
+async function startGenerate() {
+  banner("");
+  try { await api("/api/generate", { count: C.count }); } catch (e) { return banner(e.message); }
+  clearInterval(C.genTimer);
+  const tick = async () => {
+    try { C.gen = await api("/api/generate/status"); } catch { return; }
+    renderGen(C.gen); syncGenerate();
+    if (C.gen.state !== "running") clearInterval(C.genTimer);
+  };
+  C.genTimer = setInterval(tick, 700);
+  tick();
+}
+async function stopGenerate() { C.stopBtn.disabled = true; await api("/api/generate/stop", {}); setTimeout(() => { C.stopBtn.disabled = false; }, 3000); }
+
+function renderGen(g) {
+  C.genView.hidden = g.state === "idle";
+  if (g.state === "idle") return;
+  const done = g.items.filter((i) => i.state === "done").length, failed = g.items.filter((i) => i.state === "error").length;
+  const running = g.items.find((i) => i.state === "running");
+  let title;
+  if (g.state === "running") title = running ? `Publication ${running.index + 1} of ${g.count}` : `Publication 1 of ${g.count}`;
+  else if (g.state === "done") title = `${done} of ${g.count} publication${g.count > 1 ? "s" : ""} ready`;
+  else if (g.state === "stopped") title = "Stopped";
+  else title = "Nothing was generated";
+  const sub = g.state === "running" ? (running ? running.message : g.label) : g.state === "error" ? g.message : "";
+  const kids = [
+    h("div", { class: "row spread" }, h("div", null, h("div", { class: "big-num", text: title }), sub ? h("div", { class: "muted", "aria-live": "polite", text: sub }) : null),
+      g.state === "done" && done ? btn("View in the gallery", { class: "primary", onclick: () => show("gallery") }, "image") : null),
+    bar(g.state === "done" ? 1 : g.fraction, { big: true, live: g.state === "running", kind: g.state === "error" ? "bad" : g.state === "done" ? "ok" : "", label: "Generation" }),
+    h("div", { class: "chips", "aria-label": "Publications" }, g.items.map((i) => h("span", { class: "chip " + i.state, title: i.state === "error" ? i.error : i.message, text: String(i.index + 1) }))),
+  ];
+  if (failed) kids.push(h("div", { class: "stat", text: `${failed} failed: ` + g.items.filter((i) => i.state === "error").map((i) => `#${i.index + 1} ${i.error}`).join(" | ") }));
+  C.genView.replaceChildren(...kids);
+}
+
+// ================= GALLERY =================
+async function loadGallery() {
+  const v = $("view-gallery");
+  let data;
+  try { data = await api("/api/gallery"); } catch (e) { return banner(e.message); }
+  const items = data.items;
+  v.replaceChildren(h("div", { class: "head" }, h("h1", { id: "h-gallery", text: "Gallery" }),
+    h("p", { text: "Everything you generated, newest first. The files are in your output folder; nothing is posted anywhere." })),
+    items.length ? h("div", { class: "grid" }, items.map(pubCard))
+      : h("div", { class: "empty" }, icon("image"), h("strong", { text: "No publication yet" }), h("span", { text: "Generate one from the Create tab and it will appear here." }),
+        btn("Go to Create", { class: "primary", onclick: () => show("create") }, "wand")));
+}
+
+function fmtDate(iso) { try { return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); } catch { return iso; } }
+
+function pubCard(p) {
+  if (p.state === "error") {
+    return h("article", { class: "pub" }, h("div", { class: "err" }, icon("alert"), h("strong", { text: " This publication failed" }), h("p", { text: p.error || "No details." })),
+      h("div", { class: "body" }, h("div", { class: "muted", text: `${p.template} · ${fmtDate(p.created)}` }),
+        btn("Open folder", { onclick: () => openFolder(p.id) }, "folder")));
+  }
+  const url = (m) => `${p.url_prefix}/${encodeURIComponent(m.name)}`;
+  const media = h("div", { class: "media" });
+  let idx = 0;
+  const dots = h("div", { class: "dots" });
+  const draw = () => {
+    const m = p.media[idx];
+    const el = m.kind === "video" ? h("video", { src: url(m), controls: true, preload: "metadata", playsinline: true, "aria-label": "Video" }) : h("img", { src: url(m), alt: `Slide ${idx + 1} of ${p.media.length}`, loading: "lazy" });
+    media.replaceChildren(el);
+    if (p.media.length > 1) {
+      media.append(btn("", { class: "nav prev", "aria-label": "Previous slide", onclick: () => { idx = (idx + p.media.length - 1) % p.media.length; draw(); } }, "left"),
+        btn("", { class: "nav next", "aria-label": "Next slide", onclick: () => { idx = (idx + 1) % p.media.length; draw(); } }, "right"));
+      dots.replaceChildren(...p.media.map((_, k) => h("i", { class: k === idx ? "on" : "" })));
+      media.append(dots);
     }
-  }, 700);
-};
-$("gen-stop").onclick = async () => { $("gen-stop").disabled = true; await api("/api/generate/stop", {}); setTimeout(() => { $("gen-stop").disabled = false; }, 3000); };
+  };
+  if (p.media.length) draw(); else media.append(h("span", { class: "muted", text: "No media" }));
+  const cap = h("div", { class: "cap", text: p.caption || "(no caption)" });
+  const more = p.caption && p.caption.length > 160 ? btn("Show all", { class: "link", onclick: (e) => { const o = cap.classList.toggle("open"); e.currentTarget.textContent = o ? "Show less" : "Show all"; } }) : null;
+  const copy = btn("Copy caption", { onclick: (e) => copyText(p.caption, e.currentTarget) }, "copy");
+  return h("article", { class: "pub" }, media,
+    h("div", { class: "body" }, h("div", { class: "muted", text: `${p.template} · ${fmtDate(p.created)}` }), cap, more,
+      h("div", { class: "row" }, copy, btn("Open folder", { onclick: () => openFolder(p.id) }, "folder"))));
+}
 
-// ---------- settings ----------
-const fields = [
+async function copyText(text, button) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch {
+    const t = h("textarea", { style: "position:fixed;opacity:0" }); t.value = text; document.body.append(t); t.select();
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    t.remove();
+  }
+  const old = button.lastChild.textContent;
+  button.lastChild.textContent = ok ? "Copied" : "Copy failed";
+  setTimeout(() => { button.lastChild.textContent = old; }, 1500);
+}
+async function openFolder(id) { try { await api("/api/gallery/open", { id }); } catch (e) { banner(e.message); } }
+
+// ================= SETTINGS =================
+const FIELDS = [
   ["comfyui_dir", "ComfyUI folder", "folder"], ["comfyui_python", "ComfyUI Python (python.exe)", "file"],
   ["comfy_models_dir", "ComfyUI models folder", "folder"], ["llama_server", "llama-server.exe", "file"],
   ["gguf_dir", "GGUF models folder", "folder"], ["ffmpeg", "ffmpeg.exe", "file"],
   ["output_dir", "Output folder", "folder"], ["comfy_port", "ComfyUI port (only used to reuse an open instance)", "number"],
   ["reuse_comfy", "Reuse a ComfyUI that is already open on that port", "check"],
-  ["hf_token", "Hugging Face token (optional, for gated models; stored in the system keyring)", "password"],
+  ["hf_token", "Hugging Face token (optional, for gated models; kept in the system keyring)", "password"],
 ];
 async function loadSettings() {
-  const s = await api("/api/settings");
-  $("settings-form").innerHTML = fields.map(([k, label, kind]) => {
-    if (kind === "check") return `<div class="field"><label><input type="checkbox" id="f-${k}" ${s[k] ? "checked" : ""}> ${esc(label)}</label></div>`;
-    const val = k === "hf_token" ? "" : esc(s[k]);
-    const ph = k === "hf_token" && s.has_hf_token ? "a token is saved (leave empty to keep it)" : "";
-    const browse = kind === "file" || kind === "folder" ? `<button data-pick="${k}" data-kind="${kind}">Browse</button>` : "";
-    return `<div class="field"><label>${esc(label)}</label><div class="row"><input id="f-${k}" type="${kind === "password" ? "password" : kind === "number" ? "number" : "text"}" value="${val}" placeholder="${ph}">${browse}</div></div>`;
-  }).join("");
-  document.querySelectorAll("[data-pick]").forEach((b) => b.onclick = async () => {
-    const n = native(); if (!n) return;
-    const p = b.dataset.kind === "folder" ? await n.pick_folder() : await n.pick_exe();
-    if (p) $("f-" + b.dataset.pick).value = p;
+  const v = $("view-settings");
+  let s; try { s = await api("/api/settings"); } catch (e) { return banner(e.message); }
+  const own = h("label", { class: "check" }, h("input", { type: "checkbox", id: "f-own_engines", checked: s.own_engines }),
+    h("span", null, h("strong", { text: "Use my own ComfyUI and llama.cpp" }), h("br"), h("span", { class: "muted", text: "Local AI Maker will not install anything: the paths below must point to your installations." })));
+  const rows = FIELDS.map(([k, label, kind]) => {
+    if (kind === "check") return h("label", { class: "check" }, h("input", { type: "checkbox", id: "f-" + k, checked: s[k] }), h("span", { text: label }));
+    const ph = k === "hf_token" && s.has_hf_token ? "A token is saved (leave empty to keep it)" : "";
+    const input = h("input", { id: "f-" + k, type: kind === "password" ? "password" : kind === "number" ? "number" : "text", value: k === "hf_token" ? "" : s[k] ?? "", placeholder: ph, autocomplete: "off" });
+    const pick = kind === "file" || kind === "folder" ? btn("Browse", { onclick: async () => { const n = native(); if (!n) return; const p = kind === "folder" ? await n.pick_folder() : await n.pick_exe(); if (p) input.value = p; } }) : null;
+    return h("div", { class: "field" }, h("label", { for: "f-" + k, text: label }), h("div", { class: "row" }, h("div", { class: "grow" }, input), pick));
   });
+  const info = h("span", { class: "muted", id: "settings-info" });
+  v.replaceChildren(h("div", { class: "head" }, h("h1", { id: "h-settings", text: "Settings" })),
+    h("div", { class: "card" }, own, ...rows,
+      h("div", { class: "row" }, btn("Save", { class: "primary", onclick: () => saveSettings(info) }, "check"), info)));
 }
-$("settings-save").onclick = async () => {
+async function saveSettings(info) {
   const body = {};
-  for (const [k, , kind] of fields) {
+  for (const [k, , kind] of FIELDS) {
     const el = $("f-" + k);
     if (kind === "check") body[k] = el.checked;
     else if (kind === "number") body[k] = Number(el.value) || 8188;
     else if (k === "hf_token") { if (el.value) body[k] = el.value; }
     else body[k] = el.value.trim();
   }
-  try { const r = await api("/api/settings", body); $("settings-info").textContent = r.problems.length ? r.problems.join(" ") : "Saved."; loadSettings(); }
-  catch (e) { showError(e.message); }
-};
+  body.own_engines = $("f-own_engines").checked;
+  try {
+    const r = await api("/api/settings", body);
+    info.textContent = r.problems.length ? r.problems.join(" ") : "Saved.";
+    const st = await api("/api/setup/status");
+    lockNav(st.mode === "installer" && st.needs_setup);
+  } catch (e) { banner(e.message); }
+}
 
-// ---------- log ----------
-async function loadLog() { $("log").textContent = (await api("/api/log")).lines.join("\n"); }
+// ================= JOURNAL =================
+async function loadLog() {
+  const v = $("view-log");
+  if (!$("log")) v.replaceChildren(h("div", { class: "head" }, h("h1", { id: "h-log", text: "Journal" }), h("p", { text: "What Local AI Maker did, in plain words. Secrets are never written here." })), h("pre", { id: "log" }));
+  try { $("log").textContent = (await api("/api/log")).lines.join("\n"); } catch (e) { banner(e.message); }
+}
 setInterval(() => { if (!$("view-log").hidden) loadLog(); }, 2000);
+
+// ================= START =================
+(async function init() {
+  buildCreate();
+  let st;
+  try { st = await api("/api/setup/status"); } catch (e) { return banner(e.message); }
+  lockNav(st.mode === "installer" && st.needs_setup);
+  show("create");
+})();
