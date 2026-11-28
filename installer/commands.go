@@ -331,7 +331,7 @@ func BuildStatus(ctx context.Context, l Layout) (*StatusJSON, error) {
 	out.Machine.RAMGB, out.Machine.FreeGB = m.RAMGB, m.FreeGB
 	out.Machine.Problems = append([]string{}, s.Problems(m)...)
 	out.Machine.Need.VRAMGB, out.Machine.Need.RAMGB = s.MinVRAMGB, s.MinRAMGB
-	out.Machine.Need.DiskGB, out.Machine.Need.Driver = s.EstimatedGB, s.MinDriver
+	out.Machine.Need.DiskGB, out.Machine.Need.Driver = s.MinDiskGB, s.MinDriver
 	in := newInstaller(l, s, Options{})
 	var st stepState
 	_ = readJSON(in.P.StateFile(), &st)

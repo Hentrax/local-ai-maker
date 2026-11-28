@@ -223,7 +223,7 @@ func TestStatusJSONListsEveryComponent(t *testing.T) {
 	if ids["llamacpp"].Size < 200<<20 || ids["comfyui-env"].Size < 1<<30 || ids["comfyui"].Version == "" {
 		t.Fatalf("sizes and versions come from the stack: %v", ids)
 	}
-	if st.Machine.Need.VRAMGB != 12 || st.Machine.Problems == nil {
+	if st.Machine.Need.VRAMGB != 12 || st.Machine.Need.DiskGB != 200 || st.Machine.Problems == nil {
 		t.Fatalf("machine block: %+v", st.Machine)
 	}
 }
@@ -248,5 +248,25 @@ func TestBootstrapStepsAndReaderCommand(t *testing.T) {
 	}
 	if filepath.Base(l.InstallerCopy()) != "installer.exe" || filepath.Dir(l.InstallerCopy()) != l.Root {
 		t.Fatalf("installer copy: %s", l.InstallerCopy())
+	}
+}
+
+func TestTheMachineNeeds200GBFree(t *testing.T) {
+	s, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gpu := []GPU{{"RTX 4090", 24564, "581.15"}}
+	if p := s.Problems(Machine{GPUs: gpu, RAMGB: 64, FreeGB: 199}); len(p) != 1 || !strings.Contains(p[0], "200 GB") {
+		t.Fatalf("199 GB free must be refused with the 200 GB figure: %v", p)
+	}
+	if p := s.Problems(Machine{GPUs: gpu, RAMGB: 64, FreeGB: 200}); len(p) != 0 {
+		t.Fatalf("200 GB free passes: %v", p)
+	}
+}
+
+func TestCreditsNameTheAuthorAndTheRepository(t *testing.T) {
+	if !strings.Contains(Credits, "Hentrax") || !strings.Contains(Credits, "https://github.com/Hentrax/local-ai-maker") {
+		t.Fatal(Credits)
 	}
 }

@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import threading
+import webbrowser
 from dataclasses import asdict
 from pathlib import Path
 
@@ -70,13 +71,12 @@ def build_summary(doc: dict, settings: _settings.Settings, verify: bool = False)
         state = models.check_state(it, dest, verify) if dest else "absent"
         rows.append({"role": it.role, "file": it.file, "size_gb": _gib(it.size), "size": it.size or 0,
                      "state": state, "gated": it.gated, "license_url": it.license_page,
+                     "hf_url": f"https://huggingface.co/{it.hf_repo}" if it.hf_repo else None,
                      "dest": str(dest) if dest else ""})
     problems, info = hardware.check(requires.get("hardware") or {}, settings.comfy_models_dir)
-    measured = doc.get("measured")
     return {
         "name": doc.get("name", ""), "description": doc.get("description", ""),
         "format": doc.get("content_type", ""),
-        "measured": measured if measured else None,
         "hardware": {"problems": problems, "info": info, "required": requires.get("hardware") or {}},
         "models": rows,
         "missing_gb": _gib(sum(i.size or 0 for i, r in zip(items, rows) if r["state"] != "present")),
@@ -200,17 +200,21 @@ def create_app(state: State | None = None) -> FastAPI:
         return setup.build(state.status, _settings.load(), state.status_error)
 
     @app.post("/api/setup/install")
-    def setup_install(body: dict = Body(default={})):
+    def setup_install():
         settings = _settings.load()
         if state.install.running:
             return {"ok": True, "already": True}
-        ids = [c["id"] for c in setup.build(state.status, settings)["components"] if c["state"] == "todo"]
-        if not ids:
+        built = setup.build(state.status, settings)
+        if built["blocked"]:
+            raise HTTPException(400, {"message": "This computer does not meet the requirements: "
+                                      + " ".join(built["verdict"]["problems"]), "action": ""})
+        todo = [(c, st) for c in built["components"] for st in c["steps"] if st["state"] == "todo"]
+        if not todo:
             raise HTTPException(400, {"message": "Everything is already installed.", "action": ""})
-        planned = [{"id": c["id"], "title": c["name"], "size": c["size"]}
-                   for c in setup.build(state.status, settings)["components"] if c["id"] in ids]
+        ids = [st["id"] for _, st in todo]
+        planned = [{"id": st["id"], "title": c["name"], "size": st["size"]} for c, st in todo]
         try:
-            argv = setup.install_argv(settings, ids, bool(body.get("force")))
+            argv = setup.install_argv(settings, ids)
         except installer_run.InstallerMissing as exc:
             raise HTTPException(400, {"message": str(exc), "action": "Use your own ComfyUI and llama.cpp instead."})
         state.install.start(argv, planned)
@@ -415,6 +419,15 @@ def create_app(state: State | None = None) -> FastAPI:
         if probe is None:
             raise HTTPException(404, {"message": "This publication is gone.", "action": ""})
         open_path(str(probe.parent))
+        return {"ok": True}
+
+    @app.post("/api/open-url")
+    def open_url(body: dict = Body(...)):
+        """Open a link in the system browser (never inside the application window)."""
+        url = str(body.get("url", ""))
+        if not re.match(r"https://[\w.-]+(/\S*)?$", url):
+            raise HTTPException(400, {"message": "Only https links are opened.", "action": ""})
+        webbrowser.open(url)
         return {"ok": True}
 
     @app.get("/api/log")

@@ -164,3 +164,40 @@ pre#log { background: var(--surface); border: 1px solid var(--border); border-ra
   nav button span { display: none; }
   .comp { grid-template-columns: 36px 1fr; } .comp > .pill, .comp .state { grid-column: 2; }
 }
+
+/* setup: one thing per screen */
+.stage { max-width: 620px; margin: 24px auto 0; display: grid; gap: 18px; justify-items: stretch; text-align: center; }
+.stage h1 { font-size: 28px; }
+.hero { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto; }
+.hero svg { width: 36px; height: 36px; stroke-width: 2.2; }
+.hero.ok { background: var(--ok-soft); color: var(--ok); animation: pop .5s ease; }
+.hero.bad { background: var(--bad-soft); color: var(--bad); }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.checks { display: grid; gap: 8px; text-align: left; }
+.check-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.check-row.ok svg { color: var(--ok); } .check-row.bad { border-color: var(--bad); } .check-row.bad svg { color: var(--bad); }
+.notice { text-align: left; }
+.row.center { justify-content: center; } .row.nowrap { flex-wrap: nowrap; }
+.lines { display: grid; gap: 10px; text-align: left; }
+.line { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+.line .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+.line.done .ic { background: var(--ok-soft); color: var(--ok); } .line.error .ic { background: var(--bad-soft); color: var(--bad); }
+.line .name { font-weight: 650; }
+.line .meter { display: grid; gap: 6px; margin-top: 8px; }
+.faint { color: var(--muted); opacity: .8; font-size: 12.5px; }
+.overall { display: grid; gap: 8px; text-align: left; }
+
+/* create: one band, then the information */
+.band { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
+.band.over { border-color: var(--accent); background: var(--accent-soft); }
+.pick { width: 100%; justify-content: flex-start; padding: 12px 16px; border-style: dashed; color: var(--muted); font-weight: 600; min-width: 0; }
+.pick.chosen { border-style: solid; color: var(--text); }
+.pick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet { display: grid; gap: 16px; }
+.center-text { text-align: center; padding: 28px 0; }
+.group .gic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.links { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; margin-top: 2px; }
+
+/* footer */
+footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 16px 28px; }
+footer a { color: var(--muted); }

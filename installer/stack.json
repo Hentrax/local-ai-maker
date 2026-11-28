@@ -3,7 +3,7 @@
   "min_driver": "580.0",
   "min_vram_gb": 12,
   "min_ram_gb": 32,
-  "estimated_gb": 22,
+  "min_disk_gb": 200,
   "python": {
     "version": "3.11.18",
     "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.11.18%2B20261124-x86_64-pc-windows-msvc-install_only.tar.gz",

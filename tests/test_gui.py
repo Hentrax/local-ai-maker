@@ -4,6 +4,7 @@ The installer is replaced by tests/fake_installer.py, which prints the same JSON
 no network, no engine is started.
 """
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -49,26 +50,32 @@ def test_without_an_installer_the_app_falls_back_to_the_settings_screen(client):
     assert status["mode"] == "source" and status["needs_setup"] is False and status["components"] == []
 
 
-def test_status_lists_what_is_missing_with_what_it_is_for(client, fake_installer):
+def test_status_lists_the_three_engines_by_what_they_do(client, fake_installer):
     status = client.get("/api/setup/status").json()
-    assert status["mode"] == "installer" and status["needs_setup"] is True
-    ids = [c["id"] for c in status["components"]]
-    assert ids == ["comfyui", "comfyui-env", "llamacpp", "ffmpeg"]          # Python, uv and the reader are not asked about
-    comfy = status["components"][0]
-    assert comfy["name"] == "ComfyUI" and "images" in comfy["purpose"] and comfy["version"] == "5f0d863"
-    assert comfy["size"] == 13819219 and comfy["state"] == "todo"
+    assert status["mode"] == "installer" and status["needs_setup"] is True and status["blocked"] is False
+    assert [c["name"] for c in status["components"]] == ["Text (llama.cpp)", "Images, video & music (ComfyUI)",
+                                                         "Editing (ffmpeg)"]
+    text, engine, editing = status["components"]
+    assert [s["id"] for s in engine["steps"]] == ["comfyui", "comfyui-env"]           # ComfyUI and its environment: one line
+    assert engine["size"] == 13819219 + 1990139798 and engine["version"] == "5f0d863" and engine["state"] == "todo"
+    assert text["version"] == "b12418" and editing["version"] == "9.1"
     assert status["total_bytes"] == sum(c["size"] for c in status["components"])
     labels = [r["label"] for r in status["machine"]["rows"]]
     assert labels == ["Graphics card", "Video memory", "Nvidia driver", "Memory (RAM)", "Free disk space"]
     assert all(r["ok"] for r in status["machine"]["rows"]) and status["verdict"]["level"] == "ok"
+    assert status["machine"]["rows"][-1]["need"] == "200 GB free"
 
 
-def test_the_verdict_names_the_problem_in_plain_words(client, fake_installer, monkeypatch):
+def test_the_verdict_names_the_problem_and_the_install_is_refused(client, fake_installer, monkeypatch):
     monkeypatch.setenv("FAKE_PROBLEMS", "1")
     status = client.get("/api/setup/status").json()
-    assert status["verdict"]["level"] == "blocked" and "VRAM" in status["verdict"]["detail"]
+    assert status["blocked"] is True and status["verdict"]["level"] == "blocked"
+    assert "VRAM" in status["verdict"]["problems"][0]
     vram = next(r for r in status["machine"]["rows"] if r["label"] == "Video memory")
     assert vram["ok"] is False and vram["found"] == "8.0 GB" and vram["need"] == "12 GB"
+    r = client.post("/api/setup/install", json={"force": True})                      # there is no way around it
+    assert r.status_code == 400 and "VRAM" in r.json()["detail"]["message"]
+    assert client.get("/api/setup/progress").json()["state"] == "idle"
 
 
 def test_nothing_to_install_when_everything_is_there(client, fake_installer, monkeypatch):
@@ -91,9 +98,8 @@ def test_installing_everything_reports_each_component(client, fake_installer):
     job = wait(client, "/api/setup/progress")
     assert job["state"] == "done" and job["error"] is None
     steps = {s["id"]: s for s in job["steps"]}
-    assert list(steps) == ["comfyui", "comfyui-env", "llamacpp", "ffmpeg"]
+    assert list(steps) == ["llamacpp", "comfyui", "comfyui-env", "ffmpeg"]
     assert all(s["state"] == "done" for s in steps.values())
-    assert steps["comfyui"]["title"] == "Title comfyui"
     assert job["total"] == sum(s["size"] for s in steps.values()) and job["done"] == job["total"]
     assert "Installing stack 1" in job["log"]
     # once the install is done the next status asks the installer again
@@ -148,6 +154,15 @@ def test_force_is_passed_only_when_asked(user_settings, fake_installer):
     argv = setup.install_argv(user_settings, ["comfyui", "ffmpeg"], force=False)
     assert argv[-2:] == ["--only", "comfyui,ffmpeg"] and "--json" in argv and "--force" not in argv
     assert setup.install_argv(user_settings, ["ffmpeg"], force=True)[-1] == "--force"
+
+
+def test_links_open_in_the_system_browser_and_only_https(client, monkeypatch):
+    seen = []
+    monkeypatch.setattr(app_module.webbrowser, "open", seen.append)
+    assert client.post("/api/open-url", json={"url": "https://github.com/Hentrax/local-ai-maker"}).json()["ok"]
+    for bad in ("file:///C:/Windows/system32/calc.exe", "http://example.org", "javascript:alert(1)", "https://x.org/a b"):
+        assert client.post("/api/open-url", json={"url": bad}).status_code == 400
+    assert seen == ["https://github.com/Hentrax/local-ai-maker"]
 
 
 def test_a_missing_installer_is_explained(client, monkeypatch):
@@ -219,6 +234,23 @@ def test_fetch_falls_back_to_the_built_in_downloader_without_an_installer(client
         time.sleep(0.05)
     assert called
     assert set(client.get("/api/models/progress").json()) >= {"state", "steps", "done", "total", "error"}
+
+
+def test_the_sheet_links_each_model_to_its_hugging_face_page(client, opened):
+    rows = {m["file"]: m for m in client.get("/api/template").json()["models"]}
+    assert rows["unet.safetensors"]["hf_url"] == "https://huggingface.co/someorg/somerepo"
+    assert rows["unet.safetensors"]["license_url"] == "https://example.org/license"
+    assert rows["gated.safetensors"]["license_url"] == "https://huggingface.co/org/gated"   # gated: accept it there
+    assert rows["m.gguf"]["hf_url"] == "https://huggingface.co/org/llm"
+    assert "measured" not in client.get("/api/template").json()
+
+
+def test_an_old_template_that_still_carries_measured_views_opens(client, sample_doc, tmp_path):
+    sample_doc["measured"] = {"median_views": 1, "n": 3}
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(sample_doc))
+    r = client.post("/api/template/open", json={"path": str(path)})
+    assert r.status_code == 200 and "measured" not in r.json()
 
 
 # ---------- template: upload (drag and drop) ----------
@@ -410,8 +442,9 @@ def test_the_page_never_puts_text_from_a_template_in_html():
     assert js.count("innerHTML") == 1                       # icon(): static strings only
     assert "insertAdjacentHTML" not in js and "document.write" not in js and "eval(" not in js
     html = (Path(app_module.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
-    assert "http://" not in html and "https://" not in html  # no CDN: the application works offline
-    assert "http" not in "".join(line for line in js.splitlines() if "http" in line and "w3.org" not in line and "127.0.0.1" not in line)
+    assert re.findall(r"https?://[^\"\s<]+", html) == ["https://github.com/Hentrax/local-ai-maker"]   # no CDN
+    assert not re.search(r"fetch\([\"']https?", js)                  # the page only talks to its own server
+    assert "by Hentrax" in html                                        # the credits
 
 
 def test_the_page_is_served(client):

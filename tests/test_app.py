@@ -22,7 +22,7 @@ def test_open_template_and_summary(client, sample_doc, tmp_path):
     r = client.post("/api/template/open", json={"path": str(p)})
     assert r.status_code == 200
     s = r.json()
-    assert s["name"] == "sample_template" and s["measured"] is None
+    assert s["name"] == "sample_template" and "measured" not in s
     assert [m["state"] for m in s["models"]] == ["absent"] * 3
     assert {x["name"] for x in s["stack"]} == {"ComfyUI", "llama.cpp"}
     assert s["hardware"]["required"]["vram_gb"] == 12

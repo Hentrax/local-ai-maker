@@ -38,7 +38,6 @@ SAMPLE = {
                      "hf_path": "m.gguf", "sha256": None, "size": 7, "license_url": None, "gated": False},
             "server_args": "--threads 4", "ctx": 8192},
     "custom_nodes": [],
-    "measured": None,
     "requires": {"format_version": "1.0", "reader_min": "0.1.0",
                  "stack": {"comfyui": "abc1234 (2026-01-01)", "llamacpp": "1000", "custom_nodes": []},
                  "hardware": {"gpu": "nvidia", "vram_gb": 12, "ram_gb": 32, "disk_gb": 20}},

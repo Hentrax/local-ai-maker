@@ -85,6 +85,14 @@ function notice(kind, title, detail, ic) {
     h("div", null, h("strong", { text: title }), detail ? h("span", { text: detail }) : null));
 }
 
+// Every external link opens in the system browser, never inside the application window.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest("a[href]");
+  if (!a || !/^https:\/\//.test(a.getAttribute("href"))) return;
+  e.preventDefault();
+  api("/api/open-url", { url: a.getAttribute("href") }).catch((err) => banner(err.message));
+});
+
 // ---------- navigation ----------
 const NAV = { create: ["wand", "Create"], gallery: ["image", "Gallery"], settings: ["gear", "Settings"], log: ["list", "Journal"] };
 let current = "create";
@@ -114,85 +122,96 @@ function lockNav(locked) {
   for (const b of document.querySelectorAll("#nav button")) b.disabled = locked && b.dataset.view === "gallery";
 }
 
-// ================= SETUP ASSISTANT =================
-const COMP_ICON = { comfyui: "film", "comfyui-env": "layers", llamacpp: "text", ffmpeg: "tool" };
-const S = { built: false, data: null, job: null, timer: null, sig: "", force: false, finished: false };
+// ================= SETUP: one thing per screen =================
+// Screen 1: the minimum requirements, nothing else. Screen 2: the engines to install.
+const S = { built: false, data: null, job: null, timer: null, finished: false, screen: "", advance: null };
 
-function buildSetup() {
-  const v = $("view-setup");
-  S.machine = h("div", { class: "card" });
-  S.list = h("div", { class: "files" });
-  S.overall = h("div", { class: "card flat", hidden: true });
-  S.error = h("div", { hidden: true });
-  S.actions = h("div", { class: "row spread" });
-  S.logBox = h("pre"); S.logWrap = h("details", { class: "log" }, h("summary", { text: "Show details" }), S.logBox);
-  S.own = h("p", { class: "muted" }, "Already have ComfyUI and llama.cpp? ",
-    btn("Use my own installation", { class: "link", onclick: useOwn }));
-  v.replaceChildren(
-    h("div", { class: "head" }, h("h1", { id: "h-setup", text: "Let's set up your engines" }),
-      h("p", { text: "Local AI Maker runs entirely on your computer. A few engines have to be installed once. They go in your user folder, nothing is installed system-wide, and you can stop and resume at any time." })),
-    S.machine,
-    h("div", { class: "row spread" }, h("h3", { text: "What will be installed" })),
-    S.list, S.overall, S.error, S.actions, S.logWrap, S.own);
+async function startSetup() {
   S.built = true;
-}
-
-async function startSetup(refresh) {
-  if (!S.built) buildSetup();
-  try { S.data = await api("/api/setup/status" + (refresh ? "?refresh=true" : "")); }
-  catch (e) { return banner(e.message); }
-  const d = S.data;
-  if (d.mode !== "installer" || !d.needs_setup) {
+  try { S.data = await api("/api/setup/status"); } catch (e) { return banner(e.message); }
+  if (S.data.mode !== "installer" || !S.data.needs_setup) {
     if (!S.job || S.job.state !== "done") { lockNav(false); show("create"); return; }
   }
   lockNav(true);
-  renderSetup();
-  pollSetup();
+  try { S.job = await api("/api/setup/progress"); } catch { /* idle */ }
+  if (S.job && S.job.state !== "idle") return showInstallScreen();      // already running, or just finished
+  showCheckScreen();
 }
 
 function useOwn() {
   api("/api/setup/own", { own: true }).then(() => { lockNav(false); show("settings"); banner("Point Local AI Maker to your ComfyUI and llama.cpp below.", "info"); }).catch((e) => banner(e.message));
 }
 
-function stepOf(id) { return S.job && S.job.steps.find((s) => s.id === id); }
-
-function compCard(c) {
-  const st = stepOf(c.id);
-  let kind = "", state = pill("To install"), meter = null, cls = "comp";
-  if (c.state === "done" || (st && (st.state === "done" || st.state === "skipped"))) { cls += " done"; state = pill("Installed", "ok"); }
-  else if (st && st.state === "running") {
-    const f = st.total ? st.done / st.total : null;
-    state = pill(f != null ? Math.round(f * 100) + "%" : "Installing", "accent");
-    meter = h("div", { class: "meter" }, bar(f, { live: true, label: c.name }),
-      h("div", { class: "stat", text: [st.total ? `${fmtBytes(st.done)} / ${fmtBytes(st.total)}` : st.label || "Working...", st.speed ? fmtBytes(st.speed) + "/s" : "", fmtEta(st.eta_s)].filter(Boolean).join("  ·  ") }),
-      st.label ? h("div", { class: "stat", text: st.label }) : null);
-  } else if (st && st.state === "error") { cls += " error"; state = pill("Failed", "bad"); }
-  else if (S.job && S.job.state === "running") state = pill("Waiting");
-  return h("div", { class: cls }, h("div", { class: "ic" }, icon(COMP_ICON[c.id] || "tool")),
-    h("div", { class: "name" }, c.name, c.version ? pill(c.version) : null, c.size ? h("span", { class: "stat", text: fmtBytes(c.size) }) : null),
-    state, h("div", { class: "why", text: c.purpose }), meter);
+// ---- screen 1: the requirements ----
+function showCheckScreen() {
+  clearTimeout(S.advance);
+  S.screen = "check";
+  const d = S.data, rows = (d.machine && d.machine.rows) || [], ok = !d.blocked;
+  const list = h("div", { class: "checks" }, rows.map((r) => h("div", { class: "check-row " + (r.ok ? "ok" : "bad") },
+    icon(r.ok ? "check" : "x"), h("div", { class: "grow" }, h("strong", { text: r.label }), h("div", { class: "muted", text: `${r.found}  ·  needs ${r.need}` })))));
+  $("view-setup").replaceChildren(
+    h("div", { class: "stage" },
+      h("div", { class: "hero " + (ok ? "ok" : "bad") }, icon(ok ? "check" : "alert")),
+      h("h1", { id: "h-setup", text: ok ? "Your computer is ready" : "This computer can't run Local AI Maker yet" }),
+      h("p", { class: "muted", text: ok ? "It meets every minimum requirement. Setting up the engines next." : "The installation stops here. Fix the points marked below, then check again." }),
+      ok ? null : h("div", { class: "notice bad", role: "alert" }, icon("alert"), h("div", null, d.verdict.problems.map((p) => h("div", { text: p })))),
+      list,
+      ok ? null : h("div", { class: "row center" }, btn("Check again", { class: "primary", onclick: async () => { S.data = await api("/api/setup/status?refresh=true"); showCheckScreen(); } }, "check")),
+      ok ? null : h("p", { class: "muted" }, "Already have ComfyUI and llama.cpp? ", btn("Use my own installation", { class: "link", onclick: useOwn }))));
+  if (ok) S.advance = setTimeout(showInstallScreen, 2200);
 }
 
-function renderSetup() {
-  const d = S.data, job = S.job, running = job && job.state === "running";
-  // machine
-  const rows = (d.machine && d.machine.rows) || [];
-  const sig = JSON.stringify([rows, d.verdict]);
-  if (sig !== S.sig) {
-    S.sig = sig;
-    S.machine.replaceChildren(h("h3", { text: "Your computer" }),
-      d.verdict ? notice(d.verdict.level === "ok" ? "ok" : "bad", d.verdict.title, d.verdict.detail) : null,
-      h("div", { class: "hw" }, rows.map((r) => h("div", { class: r.ok ? "ok" : "bad" },
-        h("div", { class: "tag" }, icon(r.ok ? "check" : "x"), r.label), h("b", { text: r.found }), h("small", { text: "needs " + r.need })))),
-      d.verdict && d.verdict.level !== "ok" ? h("label", { class: "check" },
-        h("input", { type: "checkbox", id: "force", onchange: (e) => { S.force = e.target.checked; renderSetup(); } }),
-        h("span", { text: "Install anyway. I understand it may not work on this computer." })) : null);
-    if (S.force && $("force")) $("force").checked = true;
-  }
-  S.list.replaceChildren(...d.components.map(compCard));
+// ---- screen 2: the engines ----
+const COMP_ICON = { text: "text", engine: "film", editing: "tool" };
 
-  // overall bar
-  const todoSize = d.total_bytes;
+function stepsOf(c) { return c.steps.map((s) => (S.job && S.job.steps.find((x) => x.id === s.id)) || null); }
+
+// One line can cover several installer steps (ComfyUI and its environment): fold them into one.
+function lineState(c) {
+  const jobs = stepsOf(c), known = jobs.filter(Boolean);
+  if (c.state === "done" || (known.length === c.steps.length && known.every((s) => s.state === "done" || s.state === "skipped"))) return { kind: "done" };
+  if (known.some((s) => s.state === "error")) return { kind: "error" };
+  const total = c.steps.reduce((n, s) => n + s.size, 0);
+  const done = c.steps.reduce((n, s, i) => n + (jobs[i] ? (jobs[i].state === "done" || jobs[i].state === "skipped" ? s.size : jobs[i].done) : 0), 0);
+  const running = known.find((s) => s.state === "running");
+  if (running) return { kind: "running", fraction: total ? done / total : null, done, total, speed: running.speed, eta: running.eta_s };
+  return { kind: S.job && S.job.state === "running" ? "waiting" : "todo" };
+}
+
+function lineView(c) {
+  const st = lineState(c);
+  const badge = { done: pill("Installed", "ok"), error: pill("Failed", "bad"), waiting: pill("Waiting"), todo: pill("To install"),
+    running: pill(st.fraction != null ? Math.round(st.fraction * 100) + "%" : "Installing", "accent") }[st.kind];
+  const small = [c.version, c.size ? fmtBytes(c.size) : ""].filter(Boolean).join("  ·  ");
+  return h("div", { class: "line " + st.kind },
+    h("div", { class: "ic" }, icon(st.kind === "done" ? "check" : COMP_ICON[c.id] || "tool")),
+    h("div", { class: "grow" }, h("div", { class: "name", text: c.name }),
+      st.kind === "running" ? h("div", { class: "meter" }, bar(st.fraction, { live: true, label: c.name }),
+        h("div", { class: "stat", text: [st.total ? `${fmtBytes(st.done)} / ${fmtBytes(st.total)}` : "", st.speed ? fmtBytes(st.speed) + "/s" : "", fmtEta(st.eta)].filter(Boolean).join("  ·  ") }))
+        : h("div", { class: "faint", text: small })),
+    badge);
+}
+
+function showInstallScreen() {
+  clearTimeout(S.advance);
+  S.screen = "install";
+  S.list = h("div", { class: "lines" });
+  S.overall = h("div", { class: "overall", hidden: true });
+  S.error = h("div", { hidden: true });
+  S.actions = h("div", { class: "row center" });
+  S.logBox = h("pre"); S.logWrap = h("details", { class: "log" }, h("summary", { text: "Show details" }), S.logBox);
+  $("view-setup").replaceChildren(h("div", { class: "stage" },
+    h("h1", { id: "h-setup", text: "Setting up your engines" }),
+    h("p", { class: "muted", text: "Installed once, in your user folder. Nothing is installed system-wide, and you can stop and resume at any time." }),
+    S.list, S.overall, S.error, S.actions, S.logWrap));
+  renderInstall();
+  pollSetup();
+}
+
+function renderInstall() {
+  if (S.screen !== "install") return;
+  const d = S.data, job = S.job, running = job && job.state === "running";
+  S.list.replaceChildren(...d.components.map(lineView));
   S.overall.hidden = !job || job.state === "idle";
   if (!S.overall.hidden) {
     const f = job.total ? job.done / job.total : null;
@@ -201,30 +220,24 @@ function renderSetup() {
         h("span", { class: "stat", text: [job.total ? `${fmtBytes(job.done)} of ${fmtBytes(job.total)}` : "", running ? fmtEta(job.eta_s) : ""].filter(Boolean).join("  ·  ") })),
       bar(job.state === "done" ? 1 : f, { big: true, live: running, kind: job.state === "error" ? "bad" : job.state === "done" ? "ok" : "", label: "Overall installation" }));
   }
-  // error
   S.error.hidden = !(job && job.state === "error");
   if (!S.error.hidden) S.error.replaceChildren(notice("bad", job.error.message, job.error.hint || "Check your connection and press Retry: the installer resumes where it stopped.", "alert"));
-  // log
   S.logBox.textContent = job ? job.log.join("\n") : "";
   S.logWrap.hidden = !job || !job.log.length;
-  // actions
-  const blocked = d.verdict && d.verdict.level !== "ok" && !S.force;
-  const label = `Install everything (${fmtBytes(todoSize)})`;
   const finished = job && job.state === "done" && d.components.every((c) => c.state === "done");
-  const acts = [];
-  if (finished) acts.push(btn("Start creating", { class: "primary big", onclick: () => { S.job = null; lockNav(false); show("create"); } }, "wand"));
-  else if (running) acts.push(btn("Stop", { onclick: () => api("/api/setup/stop", {}) }, "stop"));
-  else if (job && job.state === "error") acts.push(btn("Retry", { class: "primary big", onclick: install }, "download"));
-  else acts.push(btn(job && job.state === "stopped" ? "Resume" : label, { class: "primary big", onclick: install, disabled: blocked }, "download"));
-  const key = acts[0].textContent + running + blocked;
+  let act;
+  if (finished) act = btn("Start creating", { class: "primary big", onclick: () => { S.job = null; lockNav(false); show("create"); } }, "wand");
+  else if (running) act = btn("Stop", { onclick: () => api("/api/setup/stop", {}) }, "stop");
+  else if (job && job.state === "error") act = btn("Retry", { class: "primary big", onclick: install }, "download");
+  else act = btn(job && job.state === "stopped" ? "Resume" : `Install (${fmtBytes(d.total_bytes)})`, { class: "primary big", onclick: install }, "download");
+  const key = act.textContent + running;
   const old = S.actions.firstChild;
-  if (!old || old.dataset.key !== key) { acts[0].dataset.key = key; S.actions.replaceChildren(...acts); }
-  S.own.hidden = !!running;
+  if (!old || old.dataset.key !== key) { act.dataset.key = key; S.actions.replaceChildren(act); }
 }
 
 async function install() {
   banner("");
-  try { await api("/api/setup/install", { force: S.force }); } catch (e) { return banner(e.message); }
+  try { await api("/api/setup/install", {}); } catch (e) { return banner(e.message); }
   S.finished = false;
   pollSetup();
 }
@@ -236,9 +249,8 @@ function pollSetup() {
     if (S.job.state === "done" && !S.finished) {
       S.finished = true;
       S.data = await api("/api/setup/status?refresh=true");
-      if (S.data.components.every((c) => c.state === "done")) S.data.needs_setup = false;
     }
-    if (!$("view-setup").hidden) renderSetup();
+    renderInstall();
     if (S.job.state !== "running") clearInterval(S.timer);
   };
   S.timer = setInterval(tick, 600);
@@ -246,27 +258,38 @@ function pollSetup() {
 }
 
 // ================= CREATE =================
+// Top band: the template, how many, one button. Below: what the template uses, grouped by what it does.
 const C = { built: false, summary: null, count: 3, fetchTimer: null, genTimer: null, gen: null, fetchJob: null };
+const GROUPS = [["text", "Text", "text"], ["image", "Image", "image"], ["video", "Video", "film"], ["music", "Music", "wand"], ["other", "Other", "layers"]];
+const groupOf = (role) => {
+  const r = String(role || "").toLowerCase();
+  return /llm|text|gguf/.test(r) ? "text" : /image|img|flux|vae|clip/.test(r) ? "image" : /video/.test(r) ? "video" : /music|audio|sound/.test(r) ? "music" : "other";
+};
 
 function buildCreate() {
   const v = $("view-create");
-  C.drop = h("div", { class: "drop", id: "drop" },
-    h("div", { class: "big-i" }, icon("upload")),
-    h("strong", { text: "Drop a template here" }),
-    h("span", { class: "muted", text: "A template is a .json file exported from the author's pipeline." }),
-    h("div", { class: "row" }, btn("Choose a file", { class: "primary", onclick: chooseTemplate }, "folder")),
-    h("div", { class: "row", style: "width:min(520px,100%)" }, h("input", { type: "text", id: "tpl-path", "aria-label": "Path to a template", placeholder: "or paste the path to a template (.json)" }),
-      btn("Open", { onclick: () => openPath($("tpl-path").value.trim()) })));
-  for (const ev of ["dragenter", "dragover"]) C.drop.addEventListener(ev, (e) => { e.preventDefault(); C.drop.classList.add("over"); });
-  for (const ev of ["dragleave", "drop"]) C.drop.addEventListener(ev, (e) => { e.preventDefault(); C.drop.classList.remove("over"); });
-  C.drop.addEventListener("drop", onDrop);
+  C.countOut = h("output", { id: "count", "aria-live": "polite", text: String(C.count) });
+  const step = (d) => () => { C.count = Math.min(20, Math.max(1, C.count + d)); C.countOut.textContent = String(C.count); };
+  C.pickLabel = h("span", { class: "pick-name", text: "Choose a template" });
+  C.pick = h("button", { class: "pick", id: "pick", onclick: chooseTemplate, title: "Choose a template file, or drop one here" }, icon("upload"), C.pickLabel);
+  C.genBtn = btn("Create", { id: "gen", class: "primary big", onclick: startGenerate }, "wand");
+  C.stopBtn = btn("Stop", { id: "gen-stop", hidden: true, onclick: stopGenerate }, "stop");
+  C.band = h("div", { class: "band", id: "drop" },
+    h("div", { class: "grow" }, C.pick),
+    h("div", { class: "row nowrap" }, h("span", { class: "muted", id: "count-label", text: "Publications" }),
+      h("div", { class: "stepper", role: "group", "aria-labelledby": "count-label" }, btn("−", { "aria-label": "One less", onclick: step(-1) }), C.countOut, btn("+", { "aria-label": "One more", onclick: step(1) }))),
+    C.stopBtn, C.genBtn);
+  for (const ev of ["dragenter", "dragover"]) C.band.addEventListener(ev, (e) => { e.preventDefault(); C.band.classList.add("over"); });
+  for (const ev of ["dragleave", "drop"]) C.band.addEventListener(ev, (e) => { e.preventDefault(); C.band.classList.remove("over"); });
+  C.band.addEventListener("drop", onDrop);
   document.addEventListener("dragover", (e) => e.preventDefault());
   document.addEventListener("drop", (e) => e.preventDefault());
-  C.sheet = h("div", { class: "view" }); C.sheet.style.display = "grid";
-  v.replaceChildren(h("div", { class: "head" }, h("h1", { id: "h-create", text: "Create publications" }),
-    h("p", { text: "Open a template, choose how many publications you want, and generate them on your own computer. Nothing is ever posted: you get files and a caption." })),
-    C.drop, C.sheet);
+  C.genView = h("div", { class: "card flat", hidden: true });
+  C.sheet = h("div", { class: "sheet" });
+  C.hint = h("p", { class: "muted center-text", text: "Drop a template file on the bar above, or choose one. Nothing is ever posted: you get files and a caption." });
+  v.replaceChildren(h("h1", { class: "sr", id: "h-create", text: "Create publications" }), C.band, C.genView, C.hint, C.sheet);
   C.built = true;
+  syncGenerate();
 }
 
 async function chooseTemplate() {
@@ -289,44 +312,47 @@ async function openPath(path) {
   if (!path) return;
   try { setSummary(await api("/api/template/open", { path })); } catch (e) { banner(e.message); }
 }
-function setSummary(s) { C.summary = s; C.fetchJob = null; C.gen = null; renderSheet(); }
+function setSummary(s) { C.summary = s; C.fetchJob = null; C.gen = null; C.genView.hidden = true; renderSheet(); }
 
 const FORMAT_LABEL = { story: "Image", image: "Image", video: "Video", carousel: "Carousel", reel: "Reel" };
-const MODEL_STATE = { present: ["Ready", "ok"], absent: ["Missing", "warn"], wrong_size: ["Wrong size", "bad"], corrupt: ["Corrupt", "bad"] };
+const MODEL_STATE = { present: ["Ready", "ok"], absent: ["To download", "warn"], wrong_size: ["Wrong size", "bad"], corrupt: ["Corrupt", "bad"] };
 
 function renderSheet() {
   const s = C.summary, box = C.sheet;
-  if (!s) { box.replaceChildren(); return; }
-  const m = s.measured, r = s.hardware.required;
-  const facts = h("div", { class: "facts" }, pill(FORMAT_LABEL[s.format] || s.format || "Publication", "accent"),
-    m ? pill(`Median ${Number(m.median_views).toLocaleString()} views (${m.n} posts)`, "ok") : pill("Views not measured"),
-    pill(`${r.vram_gb ?? "?"} GB video memory`), pill(`${r.ram_gb ?? "?"} GB RAM`), pill(`${r.disk_gb ?? "?"} GB disk`));
-  const hwNote = s.hardware.problems.length ? notice("bad", "This computer may not be able to run this template.", s.hardware.problems.join(" "))
-    : notice("ok", "This computer meets the requirements of this template.", "");
+  C.hint.hidden = !!s;
+  C.pickLabel.textContent = s ? s.name : "Choose a template";
+  C.pick.classList.toggle("chosen", !!s);
+  if (!s) { box.replaceChildren(); syncGenerate(); return; }
   const missing = s.models.filter((x) => x.state !== "present");
-  const files = h("div", { class: "files" }, s.models.map(modelRow));
+  const byGroup = {};
+  for (const m of s.models) (byGroup[groupOf(m.role)] ||= []).push(m);
+  const groups = GROUPS.filter(([id]) => byGroup[id]).map(([id, label, ic]) => h("div", { class: "card group" },
+    h("div", { class: "row" }, h("span", { class: "gic" }, icon(ic)), h("h2", { text: label })),
+    h("div", { class: "files" }, byGroup[id].map(modelRow))));
+  C.fetchNote = h("div", { hidden: true });
   const dl = h("div", { class: "row spread" },
     h("span", { class: "stat", text: missing.length ? `${missing.length} file${missing.length > 1 ? "s" : ""} to download, ${s.missing_gb ?? "?"} GB` : "All the models are on your computer." }),
     missing.length ? h("div", { class: "row" }, btn("Stop", { id: "dl-stop", hidden: true, onclick: () => api("/api/models/stop", {}) }, "stop"),
       btn(`Download missing models (${s.missing_gb ?? "?"} GB)`, { id: "dl", class: "primary", onclick: startFetch }, "download")) : null);
-  C.fetchNote = h("div", { hidden: true });
-  const problems = s.setting_problems.length ? notice("warn", "Some paths are not set.", s.setting_problems[0] + " Open Settings to fix it.") : null;
   box.replaceChildren(
-    h("div", { class: "card" }, h("div", { class: "row spread" }, h("h2", { text: s.name }), facts),
-      s.description ? h("p", { class: "muted", text: s.description }) : null, hwNote),
-    h("div", { class: "card" }, h("h3", { text: "Models" }), files, dl, C.fetchNote),
-    problems,
-    generatePanel());
+    h("div", { class: "row spread" }, h("p", { class: "muted", text: s.description || "" }),
+      pill(FORMAT_LABEL[s.format] || s.format || "Publication", "accent")),
+    s.hardware.problems.length ? notice("warn", "This template asks for more than this computer has.", s.hardware.problems.join(" ")) : null,
+    s.setting_problems.length ? notice("warn", "Some paths are not set.", s.setting_problems[0] + " Open Settings to fix it.") : null,
+    ...groups, dl, C.fetchNote);
   if (C.fetchJob && C.fetchJob.state === "running") renderFetch(C.fetchJob);
   syncGenerate();
 }
 
 function modelRow(x) {
   const [label, kind] = MODEL_STATE[x.state] || [x.state, ""];
+  const links = [];
+  if (x.hf_url) links.push(h("a", { href: x.hf_url, text: "Model page" }));
+  if (x.license_url && x.license_url !== x.hf_url) links.push(h("a", { href: x.license_url, text: "Licence" }));
+  if (x.gated) links.push(h("span", { class: "faint", text: "Gated: accept the licence on its page" }));
   return h("div", { class: "file", "data-file": x.file },
-    h("div", null, h("div", { class: "fn", text: x.file }), h("small", { text: `${x.role} · ${x.size_gb ?? "?"} GB` })),
-    h("div", { class: "row" }, x.license_url ? h("a", { href: x.license_url, target: "_blank", rel: "noopener", text: x.gated ? "Accept licence" : "Licence" }) : null,
-      pill(x.gated && x.state !== "present" ? label + " (token)" : label, kind), h("span", { class: "dlstate" })),
+    h("div", null, h("div", { class: "fn", text: x.file }), h("small", { text: `${x.size_gb ?? "?"} GB` }), links.length ? h("div", { class: "links" }, links) : null),
+    h("div", { class: "row" }, pill(label, kind), h("span", { class: "dlstate" })),
     h("div", { class: "meter", hidden: true }));
 }
 
@@ -368,28 +394,12 @@ function renderFetch(job) {
   }
 }
 
-function generatePanel() {
-  C.count = Math.min(20, Math.max(1, C.count));
-  C.countOut = h("output", { id: "count", "aria-live": "polite", text: String(C.count) });
-  const step = (d) => () => { C.count = Math.min(20, Math.max(1, C.count + d)); C.countOut.textContent = String(C.count); };
-  C.genBtn = btn("Generate", { id: "gen", class: "primary big", onclick: startGenerate }, "wand");
-  C.stopBtn = btn("Stop", { id: "gen-stop", hidden: true, onclick: stopGenerate }, "stop");
-  C.genView = h("div", { class: "card flat", hidden: true });
-  return h("div", { class: "card" }, h("h3", { text: "Generate" }),
-    h("div", { class: "row spread" },
-      h("div", { class: "row" }, h("span", { class: "muted", id: "count-label", text: "Publications" }),
-        h("div", { class: "stepper", role: "group", "aria-labelledby": "count-label" }, btn("−", { "aria-label": "One less", onclick: step(-1) }), C.countOut, btn("+", { "aria-label": "One more", onclick: step(1) }))),
-      h("div", { class: "row" }, C.stopBtn, C.genBtn)),
-    h("p", { class: "muted", text: "The texts are written first, then the images, videos and music. A publication that fails does not stop the others." }),
-    C.genView);
-}
-
 function syncGenerate() {
-  if (!C.summary || !C.genBtn) return;
-  const missing = C.summary.models.some((x) => x.state !== "present");
-  const running = C.gen && C.gen.state === "running";
-  C.genBtn.disabled = missing || running || C.summary.setting_problems.length > 0;
-  C.genBtn.title = missing ? "Download the missing models first." : "";
+  if (!C.genBtn) return;
+  const s = C.summary, running = C.gen && C.gen.state === "running";
+  const missing = s && s.models.some((x) => x.state !== "present");
+  C.genBtn.disabled = !s || missing || running || s.setting_problems.length > 0;
+  C.genBtn.title = !s ? "Choose a template first." : missing ? "Download the missing models first." : "";
   C.stopBtn.hidden = !running;
 }
 

@@ -13,7 +13,7 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
 - **Installs the whole stack for you**: a private Python, ComfyUI, llama.cpp (CUDA build) and ffmpeg,
   at the exact versions the templates were tested with. Every step is shown with its progress and log,
   an interrupted download resumes, every file is checked by sha256. Nothing is installed system-wide.
-- Opens an exported template (`.json`) and shows its name, format and median views (when measured).
+- Opens an exported template (`.json`) and shows its name and format.
 - Checks the GPU, VRAM, RAM and free disk against what the template requires.
 - Lists the models with size, state and licence link; downloads the missing ones (resumable, sha256 verified).
 - Compares your ComfyUI / llama.cpp versions with the ones the template was tested with (informational only).
@@ -41,7 +41,7 @@ Machine mode: `installer.exe install|fetch|status --json` prints one JSON event 
 This is what the application reads.
 
 The installer checks your machine first (Nvidia GPU with 12 GB VRAM or more, a driver recent enough for
-CUDA 13, 32 GB RAM, free disk) and stops with a readable message if it is not enough (`--force` tries anyway).
+CUDA 13, 32 GB RAM, 200 GB free disk) and stops with a readable message if it is not enough (`--force` is for development only; the application never uses it).
 
 **What it installs, and where.** Everything goes under `%LOCALAPPDATA%\local-ai-maker\`, nothing system-wide
 and no administrator rights: a private Python 3.11 and `uv`, the reader in its own environment, ComfyUI at a
@@ -74,7 +74,7 @@ removes the old one.
 ## Requirements
 
 - Windows 11 (no Python needed: the installer brings its own)
-- Nvidia GPU with **12 GB VRAM** or more, **32 GB RAM**, and free disk space per template (shown on its sheet; tens of GB)
+- Nvidia GPU with **12 GB VRAM** or more, **32 GB RAM** and **200 GB** of free disk space
 
 ## Licences
 

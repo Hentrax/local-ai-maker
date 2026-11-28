@@ -27,6 +27,9 @@ import (
 	"strings"
 )
 
+// Credits is shown at the top of the console and in the application's footer.
+const Credits = "Local AI Maker, by Hentrax - https://github.com/Hentrax/local-ai-maker"
+
 func defaultRoot() string {
 	if v := os.Getenv("LOCAL_AI_MAKER_HOME"); v != "" {
 		return v
@@ -96,6 +99,9 @@ func run(args []string) int {
 	}
 	ui = newUI(os.Stdout, logw)
 	ui.json = *asJSON
+	if !*asJSON {
+		ui.Say("%s", Credits)
+	}
 	ui.Note("---- installer " + cmd + " " + strings.Join(os.Args[1:], " "))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
