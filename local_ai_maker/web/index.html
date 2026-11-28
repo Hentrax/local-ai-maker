@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local AI Maker</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Local AI Maker</h1>
+  <nav>
+    <button id="nav-template" class="active">Template</button>
+    <button id="nav-settings">Settings</button>
+    <button id="nav-log">Journal</button>
+  </nav>
+</header>
+<main>
+  <div id="error" class="banner error" hidden></div>
+
+  <section id="view-template">
+    <div class="row">
+      <input id="tpl-path" placeholder="Path to an exported template (.json)">
+      <button id="tpl-browse">Browse</button>
+      <button id="tpl-open" class="primary">Open</button>
+    </div>
+    <div id="sheet" hidden>
+      <h2 id="s-name"></h2>
+      <p class="muted" id="s-meta"></p>
+      <p id="s-desc"></p>
+
+      <h3>Hardware</h3>
+      <div id="s-hw"></div>
+
+      <h3>Models</h3>
+      <table id="s-models"><thead><tr><th>Role</th><th>File</th><th>Size</th><th>State</th><th>Licence</th></tr></thead><tbody></tbody></table>
+      <div class="row">
+        <button id="dl" class="primary">Download all missing</button>
+        <span id="dl-info" class="muted"></span>
+      </div>
+      <progress id="dl-bar" value="0" max="1" hidden></progress>
+
+      <h3>Installed stack</h3>
+      <table id="s-stack"><thead><tr><th>Component</th><th>Template tested with</th><th>Installed</th><th></th></tr></thead><tbody></tbody></table>
+      <p class="muted">Informational only: nothing is updated automatically.</p>
+
+      <h3>Generate</h3>
+      <div class="row">
+        <button id="gen" class="primary">Generate</button>
+        <span id="gen-info" class="muted"></span>
+      </div>
+      <p class="muted">Creates one publication (files + caption) in your output folder. Nothing is ever posted.</p>
+    </div>
+  </section>
+
+  <section id="view-settings" hidden>
+    <h2>Settings</h2>
+    <div id="settings-form"></div>
+    <div class="row"><button id="settings-save" class="primary">Save</button><span id="settings-info" class="muted"></span></div>
+    <p class="muted">Local AI Maker does not install ComfyUI or llama.cpp: point it to your installation.</p>
+  </section>
+
+  <section id="view-log" hidden>
+    <h2>Journal</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
