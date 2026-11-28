@@ -1,0 +1,468 @@
+package main
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func randomBytes(t *testing.T, n int) []byte {
+	t.Helper()
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// server serves data with Range support and records the Range headers it saw.
+func server(t *testing.T, data []byte, ranges *[]string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ranges != nil {
+			*ranges = append(*ranges, r.Header.Get("Range"))
+		}
+		http.ServeContent(w, r, "f.bin", time.Time{}, strings.NewReader(string(data)))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestDownloadResumesAndVerifies(t *testing.T) {
+	data := randomBytes(t, 3<<20)
+	var ranges []string
+	srv := server(t, data, &ranges)
+	dest := filepath.Join(t.TempDir(), "a.bin")
+	want := sha256Hex(data)
+
+	ui = &UI{out: devNull(), log: devNull()}
+
+	// simulate an interrupted transfer: keep only the first MB as .part
+	os.Remove(dest)
+	if err := os.WriteFile(dest+".part", data[:1<<20], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ranges = nil
+	if err := Download(context.Background(), DownloadOpts{URL: srv.URL, Dest: dest, SHA256: want, Size: int64(len(data))}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ranges) != 1 || ranges[0] != fmt.Sprintf("bytes=%d-", 1<<20) {
+		t.Fatalf("expected one Range request from 1 MiB, got %v", ranges)
+	}
+	got, _ := os.ReadFile(dest)
+	if sha256Hex(got) != want {
+		t.Fatal("resumed file differs")
+	}
+	if _, err := os.Stat(dest + ".part"); !os.IsNotExist(err) {
+		t.Fatal(".part should be gone")
+	}
+	// a second call finds the verified file and does not download again
+	ranges = nil
+	if err := Download(context.Background(), DownloadOpts{URL: srv.URL, Dest: dest, SHA256: want, Size: int64(len(data))}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ranges) != 0 {
+		t.Fatalf("a verified file must not be downloaded again, saw %v", ranges)
+	}
+}
+
+func TestDownloadRefusesWrongSHA(t *testing.T) {
+	ui = &UI{out: devNull(), log: devNull()}
+	data := randomBytes(t, 1<<20)
+	srv := server(t, data, nil)
+	dest := filepath.Join(t.TempDir(), "b.bin")
+	err := Download(context.Background(), DownloadOpts{URL: srv.URL, Dest: dest, SHA256: strings.Repeat("0", 64), Size: int64(len(data))})
+	if _, ok := err.(*ChecksumError); !ok {
+		t.Fatalf("expected a ChecksumError, got %v", err)
+	}
+	for _, p := range []string{dest, dest + ".part"} {
+		if _, e := os.Stat(p); !os.IsNotExist(e) {
+			t.Fatalf("%s must not exist after a refused download", p)
+		}
+	}
+}
+
+func TestDownloadRetriesAfterCutConnection(t *testing.T) {
+	ui = &UI{out: devNull(), log: devNull()}
+	data := randomBytes(t, 2<<20)
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			// first request: promise everything, send half, drop the connection
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+			w.Write(data[:len(data)/2])
+			w.(http.Flusher).Flush()
+			hj := w.(http.Hijacker)
+			c, _, _ := hj.Hijack()
+			c.Close()
+			return
+		}
+		http.ServeContent(w, r, "f", time.Time{}, strings.NewReader(string(data)))
+	}))
+	defer srv.Close()
+	dest := filepath.Join(t.TempDir(), "c.bin")
+	err := Download(context.Background(), DownloadOpts{URL: srv.URL, Dest: dest, SHA256: sha256Hex(data), Size: int64(len(data)), Backoff: time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() < 2 {
+		t.Fatal("expected a second request")
+	}
+}
+
+func TestDownloadNoRetryOn404(t *testing.T) {
+	ui = &UI{out: devNull(), log: devNull()}
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	err := Download(context.Background(), DownloadOpts{URL: srv.URL, Dest: filepath.Join(t.TempDir(), "x"), Backoff: time.Millisecond})
+	if err == nil || calls.Load() != 1 {
+		t.Fatalf("a 404 must fail at once, err=%v calls=%d", err, calls.Load())
+	}
+}
+
+func TestParseNvidiaSmi(t *testing.T) {
+	g := ParseNvidiaSmi("NVIDIA GeForce RTX 4090, 24564, 581.15\nNVIDIA RTX A2000, 12282, 551.61\n\nnoise\n")
+	if len(g) != 2 || g[0].Name != "NVIDIA GeForce RTX 4090" || g[0].VRAMMB != 24564 || g[0].Driver != "581.15" {
+		t.Fatalf("bad parse: %+v", g)
+	}
+	if g[1].VRAMMB != 12282 {
+		t.Fatalf("bad parse: %+v", g)
+	}
+}
+
+func TestDriverAtLeast(t *testing.T) {
+	for _, c := range []struct {
+		have, min string
+		want      bool
+	}{{"581.15", "580.0", true}, {"580.0", "580.0", true}, {"576.88", "580.0", false}, {"600", "580.1", true}, {"580.0", "580.65", false}} {
+		if DriverAtLeast(c.have, c.min) != c.want {
+			t.Errorf("DriverAtLeast(%s,%s) != %v", c.have, c.min, c.want)
+		}
+	}
+}
+
+func TestProblems(t *testing.T) {
+	s, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := Machine{GPUs: []GPU{{"RTX 4090", 24564, "581.15"}}, RAMGB: 64, FreeGB: 200}
+	if p := s.Problems(ok); len(p) != 0 {
+		t.Fatalf("a good machine has no problem: %v", p)
+	}
+	if p := s.Problems(Machine{RAMGB: 64, FreeGB: 200}); len(p) != 1 || !strings.Contains(p[0], "No Nvidia GPU") {
+		t.Fatalf("no GPU: %v", p)
+	}
+	small := Machine{GPUs: []GPU{{"RTX 3060", 8192, "581.15"}}, RAMGB: 16, FreeGB: 5}
+	p := strings.Join(s.Problems(small), "|")
+	for _, want := range []string{"Not enough VRAM", "Not enough RAM", "Not enough free disk"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("missing %q in %s", want, p)
+		}
+	}
+	old := Machine{GPUs: []GPU{{"RTX 4090", 24564, "552.00"}}, RAMGB: 64, FreeGB: 200}
+	if p := s.Problems(old); len(p) != 1 || !strings.Contains(p[0], "driver") {
+		t.Fatalf("old driver: %v", p)
+	}
+	// a 12 GB card (12 288 MiB reported as 12282) passes
+	twelve := Machine{GPUs: []GPU{{"RTX 3060", 12282, "581.15"}}, RAMGB: 32, FreeGB: 200}
+	if p := s.Problems(twelve); len(p) != 0 {
+		t.Fatalf("12 GB / 32 GB must pass: %v", p)
+	}
+}
+
+func TestStepsAreSkippedWhenDone(t *testing.T) {
+	ui = &UI{out: devNull(), log: devNull()}
+	state := filepath.Join(t.TempDir(), "state.json")
+	ran := map[string]int{}
+	okFlag := map[string]bool{}
+	mk := func(id string) Step {
+		return Step{ID: id, Title: id, Key: "k1",
+			Verify: func() error {
+				if okFlag[id] {
+					return nil
+				}
+				return fmt.Errorf("not installed")
+			},
+			Run: func(context.Context) error { ran[id]++; okFlag[id] = true; return nil }}
+	}
+	steps := []Step{mk("a"), mk("b")}
+	if err := RunSteps(context.Background(), state, steps, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunSteps(context.Background(), state, steps, false); err != nil {
+		t.Fatal(err)
+	}
+	if ran["a"] != 1 || ran["b"] != 1 {
+		t.Fatalf("second run must skip every step: %v", ran)
+	}
+	// damaged install: verification fails, the step is redone
+	okFlag["b"] = false
+	if err := RunSteps(context.Background(), state, steps, false); err != nil {
+		t.Fatal(err)
+	}
+	if ran["a"] != 1 || ran["b"] != 2 {
+		t.Fatalf("only the damaged step is redone: %v", ran)
+	}
+	// a new pinned version is a different key
+	steps[0].Key = "k2"
+	if err := RunSteps(context.Background(), state, steps, false); err != nil {
+		t.Fatal(err)
+	}
+	if ran["a"] != 2 {
+		t.Fatalf("a changed key must reinstall: %v", ran)
+	}
+}
+
+func TestStepFailureStopsAndIsNotRecorded(t *testing.T) {
+	ui = &UI{out: devNull(), log: devNull()}
+	state := filepath.Join(t.TempDir(), "state.json")
+	bad := Step{ID: "x", Title: "x", Key: "k", Run: func(context.Context) error { return fmt.Errorf("boom") }}
+	if err := RunSteps(context.Background(), state, []Step{bad}, false); err == nil {
+		t.Fatal("expected an error")
+	}
+	var st stepState
+	_ = readJSON(state, &st)
+	if _, ok := st.Steps["x"]; ok {
+		t.Fatal("a failed step must not be recorded")
+	}
+}
+
+func TestEmbeddedStackIsValidAndPinned(t *testing.T) {
+	s, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Stack != 1 || s.LlamaCpp.Build != "b12418" || s.ComfyUI.Torch.Version != "2.11.0+cu130" {
+		t.Fatalf("unexpected stack 1: %+v", s)
+	}
+	lock, err := s.LockText(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(lock, "torch==2.11.0+cu130") || !strings.Contains(lock, "--hash=sha256:") {
+		t.Fatal("the lock must pin torch and carry hashes")
+	}
+	for _, bad := range []string{"file://", " @ ", `C:\`, "-e "} {
+		if strings.Contains(lock, bad) {
+			t.Fatalf("the lock must not contain %q", bad)
+		}
+	}
+}
+
+func TestStackValidateRefusesMissingSHA(t *testing.T) {
+	s, _ := LoadEmbedded()
+	s.UV.SHA256 = ""
+	if err := s.Validate(); err == nil {
+		t.Fatal("a stack without sha256 must be refused")
+	}
+}
+
+func TestWithoutPackages(t *testing.T) {
+	lock := "# header\nnumpy==2.4.3 \\\n    --hash=sha256:aa \\\n    --hash=sha256:bb\ntorch==2.11.0+cu130 \\\n    --hash=sha256:cc\ntorchsde==0.2.6 \\\n    --hash=sha256:dd\n"
+	out := WithoutPackages(lock, "torch", "torchvision")
+	if strings.Contains(out, "torch==") || strings.Contains(out, "sha256:cc") {
+		t.Fatalf("torch must be gone: %s", out)
+	}
+	if !strings.Contains(out, "torchsde==0.2.6") || !strings.Contains(out, "sha256:dd") || !strings.Contains(out, "sha256:bb") {
+		t.Fatalf("other packages must stay with their hashes: %s", out)
+	}
+}
+
+func makeZip(t *testing.T, path string, files map[string]string) {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	for name, body := range files {
+		w, _ := zw.Create(name)
+		w.Write([]byte(body))
+	}
+	zw.Close()
+	f.Close()
+}
+
+func TestExtractAtomicStripsSingleTopFolder(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "x.zip")
+	makeZip(t, a, map[string]string{"ComfyUI-abc/main.py": "print(1)", "ComfyUI-abc/sub/a.txt": "a"})
+	dest := filepath.Join(dir, "comfyui")
+	if err := extractAtomic(a, dest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "main.py")); err != nil {
+		t.Fatal("main.py should be at the top of the destination")
+	}
+	if _, err := os.Stat(dest + ".tmp"); !os.IsNotExist(err) {
+		t.Fatal("tmp folder must be gone")
+	}
+}
+
+func TestExtractRefusesPathTraversal(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "evil.zip")
+	makeZip(t, a, map[string]string{"../evil.txt": "x"})
+	if err := extractArchive(a, filepath.Join(dir, "out")); err == nil {
+		t.Fatal("an entry leaving the destination must be refused")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "evil.txt")); err == nil {
+		t.Fatal("nothing may be written outside the destination")
+	}
+}
+
+func TestMergeSettingsUsesReaderKeys(t *testing.T) {
+	ui = &UI{out: devNull(), log: devNull()}
+	l := Layout{Root: t.TempDir()}
+	// a user value already there is kept; a foreign key is kept
+	os.WriteFile(l.Settings(), []byte(`{"output_dir": "`+strings.ReplaceAll(filepath.Join(l.Root, "mine"), `\`, `\\`)+`", "extra": 1}`), 0o644)
+	if err := mergeSettings(l, 1); err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := readJSON(l.Settings(), &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"comfyui_dir", "comfyui_python", "comfy_models_dir", "llama_server", "gguf_dir", "ffmpeg", "output_dir", "comfy_port", "reuse_comfy"} {
+		if _, ok := m[k]; !ok {
+			t.Errorf("settings.json lacks %q", k)
+		}
+	}
+	if m["extra"] != float64(1) || !strings.HasSuffix(m["output_dir"].(string), "mine") {
+		t.Fatalf("existing values must be kept: %v", m)
+	}
+	if m["comfyui_dir"] != l.Paths(1).ComfyDir() {
+		t.Fatalf("comfyui_dir: %v", m["comfyui_dir"])
+	}
+}
+
+func TestRollbackAndPrune(t *testing.T) {
+	ui = &UI{out: devNull(), log: devNull()}
+	l := Layout{Root: t.TempDir()}
+	os.MkdirAll(l.StackDir(1), 0o755)
+	os.MkdirAll(l.StackDir(2), 0o755)
+	l.WriteCurrent(Current{Stack: 2, Previous: 1})
+
+	// not validated yet: the previous stack stays
+	l.Prune()
+	if _, err := os.Stat(l.StackDir(1)); err != nil {
+		t.Fatal("previous stack must be kept until the new one is validated")
+	}
+	// rollback goes back and removes the failed stack
+	if err := Rollback(l); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := l.ReadCurrent(); c.Stack != 1 || c.Previous != 0 {
+		t.Fatalf("current after rollback: %+v", c)
+	}
+	if _, err := os.Stat(l.StackDir(2)); !os.IsNotExist(err) {
+		t.Fatal("the rolled-back stack must be removed")
+	}
+	if err := Rollback(l); err == nil {
+		t.Fatal("no previous stack: rollback must refuse")
+	}
+
+	// validated: the previous stack is pruned
+	os.MkdirAll(l.StackDir(2), 0o755)
+	l.WriteCurrent(Current{Stack: 2, Previous: 1})
+	writeJSONAtomic(l.Validated(), map[string]int{"stack": 2})
+	l.Prune()
+	if _, err := os.Stat(l.StackDir(1)); !os.IsNotExist(err) {
+		t.Fatal("a validated stack must prune the previous one")
+	}
+}
+
+func TestFetchSyntheticManifest(t *testing.T) {
+	ui = &UI{out: devNull(), log: devNull()}
+	weights := randomBytes(t, 600<<10)
+	gguf := randomBytes(t, 300<<10)
+	snapA, snapB := randomBytes(t, 1000), randomBytes(t, 2000)
+	mux := http.NewServeMux()
+	serve := func(p string, b []byte) {
+		mux.HandleFunc(p, func(w http.ResponseWriter, r *http.Request) {
+			http.ServeContent(w, r, p, time.Time{}, strings.NewReader(string(b)))
+		})
+	}
+	serve("/w.safetensors", weights)
+	serve("/m.gguf", gguf)
+	serve("/snap/a.bin", snapA)
+	serve("/snap/b.bin", snapB)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	manifest := map[string]any{
+		"models": []any{
+			map[string]any{"role": "image", "file": "w.safetensors", "comfy_folder": "diffusion_models",
+				"url": srv.URL + "/w.safetensors", "sha256": sha256Hex(weights), "size": len(weights)},
+			map[string]any{"role": "music", "file": "snapshot", "comfy_folder": "audio", "files": []any{
+				map[string]any{"path": "a.bin", "url": srv.URL + "/snap/a.bin", "sha256": sha256Hex(snapA), "size": len(snapA)},
+				map[string]any{"path": "b.bin", "url": srv.URL + "/snap/b.bin", "sha256": sha256Hex(snapB), "size": len(snapB)},
+			}},
+		},
+		"llm": map[string]any{"gguf": map[string]any{"role": "llm", "file": "m.gguf",
+			"url": srv.URL + "/m.gguf", "sha256": sha256Hex(gguf), "size": len(gguf)}},
+	}
+	dir := t.TempDir()
+	mp := filepath.Join(dir, "template.json")
+	data, _ := json.Marshal(manifest)
+	os.WriteFile(mp, data, 0o644)
+
+	l := Layout{Root: dir}
+	writeJSONAtomic(l.Settings(), map[string]string{"comfy_models_dir": filepath.Join(dir, "cm"), "gguf_dir": filepath.Join(dir, "gg")})
+	if err := Fetch(context.Background(), l, mp, ""); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string][]byte{
+		filepath.Join(dir, "cm", "diffusion_models", "w.safetensors"): weights,
+		filepath.Join(dir, "cm", "audio", "snapshot", "a.bin"):        snapA,
+		filepath.Join(dir, "cm", "audio", "snapshot", "b.bin"):        snapB,
+		filepath.Join(dir, "gg", "m.gguf"):                            gguf,
+	} {
+		got, err := os.ReadFile(p)
+		if err != nil || sha256Hex(got) != sha256Hex(want) {
+			t.Errorf("%s not downloaded correctly (%v)", p, err)
+		}
+	}
+	// second run: everything is already there
+	if err := Fetch(context.Background(), l, mp, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAuthHeadersOnlyForGatedHuggingFace(t *testing.T) {
+	g := ModelItem{Gated: true}
+	if authHeaders(g, "https://huggingface.co/x", "tok") == nil {
+		t.Fatal("gated + huggingface: token expected")
+	}
+	if authHeaders(g, "https://evil.example.com/x", "tok") != nil {
+		t.Fatal("never send the token elsewhere")
+	}
+	if authHeaders(g, "http://huggingface.co/x", "tok") != nil {
+		t.Fatal("never send the token over http")
+	}
+	if authHeaders(ModelItem{}, "https://huggingface.co/x", "tok") != nil {
+		t.Fatal("an ungated model gets no token")
+	}
+}
+
+func TestExtraModelPaths(t *testing.T) {
+	y := extraModelPaths(`C:\Users\x y\models\comfy`)
+	if !strings.Contains(y, `base_path: "C:/Users/x y/models/comfy"`) || !strings.Contains(y, "diffusion_models: diffusion_models/") {
+		t.Fatalf("bad yaml:\n%s", y)
+	}
+}
