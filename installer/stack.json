@@ -1,0 +1,62 @@
+{
+  "stack": 1,
+  "min_driver": "580.0",
+  "min_vram_gb": 12,
+  "min_ram_gb": 32,
+  "estimated_gb": 22,
+  "python": {
+    "version": "3.11.18",
+    "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.11.18%2B20261124-x86_64-pc-windows-msvc-install_only.tar.gz",
+    "sha256": "3e4a35e3c238e5090d36bf95c041d9052bc82d6e298cb912ba7f70f6c66cf81a",
+    "size": 49096635
+  },
+  "uv": {
+    "version": "0.11.8",
+    "url": "https://github.com/astral-sh/uv/releases/download/0.11.8/uv-x86_64-pc-windows-msvc.zip",
+    "sha256": "c84629a56e0706b69a47ea35862208af827cb6fbfa1d0ca763c52c67594637e8",
+    "size": 23530194
+  },
+  "reader": {
+    "version": "0.1.0",
+    "url": "",
+    "sha256": "",
+    "size": 0
+  },
+  "comfyui": {
+    "commit": "5f0d863aa0c52425ff27d48747bc45f9ab83c454",
+    "date": "2026-11-27",
+    "url": "https://github.com/comfyanonymous/ComfyUI/archive/5f0d863aa0c52425ff27d48747bc45f9ab83c454.zip",
+    "sha256": "0b6d7e64129fdfd1c9cd7d7e17ef5ec64d0b64d6aa73dece4db5b4d8df6542fa",
+    "size": 13819219,
+    "lock": "comfyui-lock.txt",
+    "torch": {
+      "version": "2.11.0+cu130",
+      "url": "https://download-r2.pytorch.org/whl/cu130/torch-2.11.0%2Bcu130-cp311-cp311-win_amd64.whl",
+      "sha256": "a1ff66c0ad21bf48c3187e84a08a6895d48e9bae435e27811b0b65f36bef4555",
+      "size": 1915194626
+    },
+    "torchvision": {
+      "version": "0.26.0+cu130",
+      "url": "https://download-r2.pytorch.org/whl/cu130/torchvision-0.26.0%2Bcu130-cp311-cp311-win_amd64.whl",
+      "sha256": "d019b9d02433515d59ad403d8a6f521da7844c030d6c8003eeec39e15e59f9fa",
+      "size": 8613518
+    }
+  },
+  "llamacpp": {
+    "build": "b12418",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12418/llama-b12418-bin-win-cuda-13.5-x64.zip",
+    "sha256": "1c142fbee9e30e247b20b5b177dffa286d70dc9219506e41d0ac6a32b918ed17",
+    "size": 203452252,
+    "cudart": {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12418/cudart-llama-bin-win-cuda-13.5-x64.zip",
+      "sha256": "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba",
+      "size": 426314199
+    }
+  },
+  "ffmpeg": {
+    "version": "9.1",
+    "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+    "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+    "size": 119467219
+  }
+}
