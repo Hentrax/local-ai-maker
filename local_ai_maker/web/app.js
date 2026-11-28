@@ -3,6 +3,9 @@
 // Text that comes from a template or a model is only ever put in the page with textContent (see h()).
 
 const $ = (id) => document.getElementById(id);
+// replaceChildren() writes "null" for a null child: skip empty children, as h() does.
+const _replaceChildren = Element.prototype.replaceChildren;
+Element.prototype.replaceChildren = function (...kids) { return _replaceChildren.apply(this, kids.flat(Infinity).filter((k) => k != null && k !== false)); };
 const native = () => (window.pywebview && window.pywebview.api) || null;
 
 // ---------- small helpers ----------
@@ -159,7 +162,7 @@ function compCard(c) {
   if (c.state === "done" || (st && (st.state === "done" || st.state === "skipped"))) { cls += " done"; state = pill("Installed", "ok"); }
   else if (st && st.state === "running") {
     const f = st.total ? st.done / st.total : null;
-    state = pill(f != null ? Math.floor(f * 100) + "%" : "Installing", "accent");
+    state = pill(f != null ? Math.round(f * 100) + "%" : "Installing", "accent");
     meter = h("div", { class: "meter" }, bar(f, { live: true, label: c.name }),
       h("div", { class: "stat", text: [st.total ? `${fmtBytes(st.done)} / ${fmtBytes(st.total)}` : st.label || "Working...", st.speed ? fmtBytes(st.speed) + "/s" : "", fmtEta(st.eta_s)].filter(Boolean).join("  ·  ") }),
       st.label ? h("div", { class: "stat", text: st.label }) : null);

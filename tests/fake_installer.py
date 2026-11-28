@@ -5,6 +5,8 @@ Behaviour is chosen with environment variables:
   FAKE_SLOW=1           long pauses (to test Stop)
   FAKE_CRASH=1          exits without any final event
   FAKE_PROBLEMS=1       the machine check reports a problem
+  FAKE_DB=<file>        remembers the installed steps between runs (default: nothing is remembered)
+  FAKE_HOLD=<id>:<f>    that step stops at fraction f of its real size and waits (screenshots)
 """
 import json
 import os
@@ -23,6 +25,23 @@ def pause(s):
     time.sleep(s * (30 if os.environ.get("FAKE_SLOW") else 1))
 
 
+DB = os.environ.get("FAKE_DB")
+
+
+def installed():
+    try:
+        return set(json.load(open(DB))) if DB else set()
+    except OSError:
+        return set()
+
+
+def remember(sid):
+    if DB:
+        json.dump(sorted(installed() | {sid}), open(DB, "w"))
+
+
+SIZES = {"comfyui": 13819219, "comfyui-env": 1990139798, "llamacpp": 629766566, "ffmpeg": 119467219}
+
 if cmd == "status":
     problems = ["Not enough VRAM: 8.0 GB found on Fake GPU, 12 GB required."] if os.environ.get("FAKE_PROBLEMS") else []
     comps = [("python", "Private Python 3.11", "3.11.18", 49096635, "ok"), ("uv", "uv", "0.11.8", 23530194, "ok"),
@@ -30,6 +49,7 @@ if cmd == "status":
              ("comfyui", "ComfyUI", "5f0d863", 13819219, "missing"),
              ("comfyui-env", "ComfyUI environment", "2.11.0+cu130", 1990139798, "missing"),
              ("llamacpp", "llama.cpp", "b12418", 629766566, "missing"), ("ffmpeg", "ffmpeg", "9.1", 119467219, "missing")]
+    comps = [(a, b, c, d, "ok" if a in installed() else st) for a, b, c, d, st in comps]
     if os.environ.get("FAKE_ALL_DONE"):
         comps = [(a, b, c, d, "ok") for a, b, c, d, _ in comps]
     emit(event="status", root="C:/fake", stack=1, installed=True,
@@ -47,6 +67,12 @@ elif cmd == "install":
         if sid == os.environ.get("FAKE_FAIL"):
             emit(event="error", id=sid, message="Download failed: connection reset", hint="Check your connection.")
             sys.exit(1)
+        hold = os.environ.get("FAKE_HOLD", "")
+        if hold.split(":")[0] == sid:
+            size = SIZES[sid]
+            for part in (0.0, float(hold.split(":")[1])):
+                emit(event="progress", id=sid, label=sid, done=int(size * part), total=size, speed=24_000_000.0)
+            time.sleep(120)
         if sid == "llamacpp":                         # two downloads in one step
             for label, size in (("llama.cpp", 1000), ("CUDA runtime", 3000)):
                 for done in (0, size // 2, size):
@@ -57,6 +83,7 @@ elif cmd == "install":
                 emit(event="progress", id=sid, label=sid, done=done, total=1000, speed=500.0)
                 pause(0.02)
         emit(event="log", level="INFO", message="      done")
+        remember(sid)
         emit(event="step_done", id=sid)
     emit(event="done")
 elif cmd == "fetch":

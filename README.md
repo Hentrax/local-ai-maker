@@ -29,9 +29,16 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
 ## Install
 
 1. Download `installer.exe` from the [releases](../../releases) page.
-2. Double-click it. A console window lists the steps and shows each download's progress; the journal is
-   written to `%LOCALAPPDATA%\local-ai-maker\install.log`.
-3. Open **Local AI Maker** from the Start menu.
+2. Double-click it. A console window installs only what the application needs to open (a private Python,
+   `uv` and the reader), then starts **Local AI Maker** and closes; the journal is written to
+   `%LOCALAPPDATA%\local-ai-maker\install.log`.
+3. The application's setup assistant installs the engines (ComfyUI, its environment, llama.cpp, ffmpeg),
+   explaining what each one is for, with progress, Retry and a hardware check. Later, open **Local AI Maker**
+   from the Start menu.
+
+Machine mode: `installer.exe install|fetch|status --json` prints one JSON event per line on stdout
+(`step_start`, `progress`, `log`, `step_done`, `step_skipped`, `error`, `done`; `status` prints one `status` object).
+This is what the application reads.
 
 The installer checks your machine first (Nvidia GPU with 12 GB VRAM or more, a driver recent enough for
 CUDA 13, 32 GB RAM, free disk) and stops with a readable message if it is not enough (`--force` tries anyway).
@@ -55,7 +62,8 @@ before it is unpacked, and a step that is already done and intact is skipped whe
 | `fetch --manifest template.json` | downloads the models of an exported template (resumable, sha256 verified; set `HF_TOKEN` for gated models) |
 | `update --stack N` | installs stack N next to the current one and switches to it |
 | `rollback` | goes back to the previous stack |
-| `status` | shows what is installed and whether each part is intact |
+| `status` | shows what is installed and whether each part is intact (`--json` for the application) |
+| `bootstrap` | what a double-click does: Python, uv and the reader, then starts the application |
 
 A *stack* is a set of versions tested together (`stack.json`). On `update`, the previous stack is kept until the
 reader writes `validated.json` (`{"stack": N}`) after the new one has produced a generation; the installer then

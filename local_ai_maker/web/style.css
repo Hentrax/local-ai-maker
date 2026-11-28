@@ -25,6 +25,7 @@ h3 { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacin
 a { color: var(--accent); }
 code, pre { font-family: var(--mono); font-size: 13px; }
 .muted { color: var(--muted); }
+[hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 
@@ -137,8 +138,9 @@ details.log pre { margin: 0; padding: 0 14px 14px; max-height: 240px; overflow: 
 /* gallery */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; }
 .pub { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; }
-.pub .media { position: relative; background: #0b0d12; aspect-ratio: 9 / 16; max-height: 460px; display: grid; place-items: center; }
-.pub .media img, .pub .media video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pub .media { position: relative; background: #0b0d12; aspect-ratio: 9 / 16; overflow: hidden; }
+.pub .media img, .pub .media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.pub .body .row button { padding: 8px 12px; }
 .pub .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .55); color: #fff; }
 .pub .nav:hover { background: rgba(0, 0, 0, .75); }
 .pub .nav.prev { left: 8px; } .pub .nav.next { right: 8px; }
