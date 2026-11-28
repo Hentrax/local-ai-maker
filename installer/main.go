@@ -4,11 +4,15 @@
 //
 // Usage:
 //
-//	installer.exe [install]            install (also what a double-click does)
+//	installer.exe                      double-click: installs Python, uv and the reader, starts the application
+//	installer.exe [install]            install everything (--only a,b installs just those steps)
 //	installer.exe fetch --manifest <template.json>
 //	installer.exe update --stack N
 //	installer.exe rollback
 //	installer.exe status
+//
+// Add --json to install, fetch and status for machine mode: one JSON object per line on stdout
+// (step_start, progress, log, step_done, step_skipped, error, done; status prints one "status" object).
 package main
 
 import (
@@ -42,9 +46,11 @@ func usage() {
   installer.exe fetch --manifest TEMPLATE.json
   installer.exe update --stack N
   installer.exe rollback
-  installer.exe status
+  installer.exe status [--json]
+  installer.exe bootstrap [--reader-src DIR] [--no-launch]
 
-Common: --root DIR (default %LOCALAPPDATA%\local-ai-maker), --stack-file FILE, --no-pause
+Common: --root DIR (default %LOCALAPPDATA%\local-ai-maker), --stack-file FILE, --no-pause,
+        --json (machine mode: one JSON event per line)
 `)
 }
 
@@ -53,6 +59,9 @@ func main() { os.Exit(run(os.Args[1:])) }
 func run(args []string) int {
 	cmd := "install"
 	doubleClick := len(args) == 0 && isWindows
+	if doubleClick {
+		cmd = "bootstrap"
+	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		cmd, args = args[0], args[1:]
 	}
@@ -69,6 +78,8 @@ func run(args []string) int {
 	keep := fs.Bool("keep-cache", false, "keep downloaded archives")
 	noShortcut := fs.Bool("no-shortcut", false, "do not create the Start menu shortcut")
 	only := fs.String("only", "", "comma-separated step ids to run (development: python,uv,reader,comfyui,comfyui-env,llamacpp,ffmpeg)")
+	asJSON := fs.Bool("json", false, "machine mode: one JSON event per line on stdout")
+	noLaunch := fs.Bool("no-launch", false, "bootstrap: do not start the application")
 	manifest := fs.String("manifest", "", "template JSON listing the models (fetch)")
 	stackN := fs.Int("stack", 0, "stack number (update)")
 	if err := fs.Parse(args); err != nil {
@@ -84,34 +95,45 @@ func run(args []string) int {
 		logw = f
 	}
 	ui = newUI(os.Stdout, logw)
+	ui.json = *asJSON
 	ui.Note("---- installer " + cmd + " " + strings.Join(os.Args[1:], " "))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	err := dispatch(ctx, cmd, l, *stackFile, *readerSrc, *manifest, *stackN, Options{
+	err := dispatch(ctx, cmd, l, *stackFile, *readerSrc, *manifest, *stackN, !*noLaunch, Options{
 		ReaderSrc: *readerSrc, Force: *force, KeepCache: *keep, NoShortcut: *noShortcut,
 		Only: splitList(*only),
 	})
 	code := 0
 	if err != nil {
 		if ctx.Err() != nil {
-			ui.Fail("interrupted; run the same command again to resume where it stopped")
+			ui.Error("interrupted", "Run the same command again: it resumes where it stopped.")
 		} else {
-			ui.Fail("%v", err)
-			ui.Say("Details are in %s", l.Log())
+			ui.Error(err.Error(), "Details are in "+l.Log())
 		}
 		code = 1
+	} else {
+		ui.Done()
 	}
-	if doubleClick && !*noPause {
+	if doubleClick && !*noPause && code != 0 {
 		fmt.Print("\nPress Enter to close this window.")
 		bufio.NewReader(os.Stdin).ReadString('\n')
 	}
 	return code
 }
 
-func dispatch(ctx context.Context, cmd string, l Layout, stackFile, readerSrc, manifest string, n int, opt Options) error {
+func dispatch(ctx context.Context, cmd string, l Layout, stackFile, readerSrc, manifest string, n int, launch bool, opt Options) error {
 	switch cmd {
+	case "bootstrap":
+		s, err := LoadEmbedded()
+		if stackFile != "" {
+			s, err = LoadStackFile(stackFile)
+		}
+		if err != nil {
+			return err
+		}
+		return Bootstrap(ctx, l, s, opt, launch)
 	case "install":
 		s, err := LoadEmbedded()
 		if stackFile != "" {

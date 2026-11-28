@@ -179,6 +179,7 @@ func Fetch(ctx context.Context, l Layout, manifest, token string) error {
 		d := it.dest(set.ComfyModels, set.GGUF)
 		if fileMatches(d, it.Size, it.SHA256) {
 			ui.Say("  %s: already present", it.File)
+			ui.StepSkipped(it.File)
 			continue
 		}
 		todo = append(todo, it)
@@ -203,6 +204,7 @@ func Fetch(ctx context.Context, l Layout, manifest, token string) error {
 			ui.Warn("%s is a gated model: accept its licence at %s and provide a Hugging Face token (HF_TOKEN).", it.File, it.licensePage())
 		}
 		ui.Say("[%d/%d] %s", i+1, len(todo), it.File)
+		ui.StepStart(it.File, it.File, i+1, len(todo))
 		err := Download(ctx, DownloadOpts{
 			URL: it.URL, Dest: it.dest(set.ComfyModels, set.GGUF), SHA256: it.SHA256, Size: it.Size,
 			Label: it.File, Headers: authHeaders(it, it.URL, token),
@@ -210,6 +212,7 @@ func Fetch(ctx context.Context, l Layout, manifest, token string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", it.File, err)
 		}
+		ui.StepDone(it.File)
 	}
 	ui.Say("Done.")
 	return nil

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +17,10 @@ type UI struct {
 	log  io.Writer
 	tty  bool
 	line bool // a transient line is currently on screen
+
+	// Machine mode (--json): one JSON object per line on stdout instead of the console text.
+	json bool
+	step string // id of the step in progress, carried by its progress and error events
 }
 
 var ui = &UI{out: io.Discard, log: io.Discard}
@@ -50,10 +55,71 @@ func (u *UI) print(level, format string, a ...any) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	msg := fmt.Sprintf(format, a...)
+	u.journal(level, msg)
+	if u.json {
+		u.emitLocked(map[string]any{"event": "log", "level": level, "message": msg})
+		return
+	}
 	u.clear()
 	fmt.Fprintln(u.out, msg)
-	u.journal(level, msg)
 }
+
+// emitLocked writes one event line (machine mode only). The caller holds u.mu.
+func (u *UI) emitLocked(ev map[string]any) {
+	if !u.json {
+		return
+	}
+	data, err := json.Marshal(ev)
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(u.out, "%s\n", data)
+}
+
+// Emit sends one event (a no-op outside machine mode).
+func (u *UI) Emit(ev map[string]any) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.emitLocked(ev)
+}
+
+// StepStart announces step `index` of `total` (1-based) and makes it the current one.
+func (u *UI) StepStart(id, title string, index, total int) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.step = id
+	u.emitLocked(map[string]any{"event": "step_start", "id": id, "title": title, "index": index, "total": total})
+}
+
+func (u *UI) StepDone(id string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.emitLocked(map[string]any{"event": "step_done", "id": id})
+	u.step = ""
+}
+
+func (u *UI) StepSkipped(id string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.emitLocked(map[string]any{"event": "step_skipped", "id": id})
+}
+
+// Error reports the failure that ends the command.
+func (u *UI) Error(msg, hint string) {
+	u.mu.Lock()
+	id := u.step
+	u.mu.Unlock()
+	u.print("FAIL", "Error: %s", msg)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	ev := map[string]any{"event": "error", "message": msg, "id": id}
+	if hint != "" {
+		ev["hint"] = hint
+	}
+	u.emitLocked(ev)
+}
+
+func (u *UI) Done() { u.Emit(map[string]any{"event": "done"}) }
 
 // Note writes to the journal only (tool output).
 func (u *UI) Note(msg string) {
@@ -66,7 +132,7 @@ func (u *UI) Note(msg string) {
 func (u *UI) Transient(msg string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if !u.tty {
+	if u.json || !u.tty {
 		return
 	}
 	if len(msg) > 100 {
@@ -83,6 +149,8 @@ type Progress struct {
 	start       time.Time
 	last        time.Time
 	lastPct     int
+	base        int64 // bytes already there when the transfer started (resume)
+	started     bool
 }
 
 func newProgress(label string, total int64) *Progress {
@@ -92,10 +160,24 @@ func newProgress(label string, total int64) *Progress {
 // Set records the number of bytes done and refreshes the display now and then.
 func (p *Progress) Set(done int64) {
 	p.done = done
+	if !p.started {
+		p.started, p.base, p.start = true, done, time.Now()
+	}
 	if time.Since(p.last) < 250*time.Millisecond && done < p.total {
 		return
 	}
 	p.last = time.Now()
+	if ui.json {
+		speed := int64(0)
+		if el := time.Since(p.start).Seconds(); el > 0.5 {
+			speed = int64(float64(done-p.base) / el)
+		}
+		ui.mu.Lock()
+		ui.emitLocked(map[string]any{"event": "progress", "id": ui.step, "label": p.label,
+			"done": done, "total": p.total, "speed": speed})
+		ui.mu.Unlock()
+		return
+	}
 	pct := 0
 	if p.total > 0 {
 		pct = int(done * 100 / p.total)
