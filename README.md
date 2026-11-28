@@ -1,14 +1,18 @@
 # Local AI Maker
 
-> **Work in progress.** The reader opens templates and prepares your machine; generation itself is not wired yet.
+> **Work in progress.** The reader opens templates and prepares your machine; the installer and
+> generation itself are not finished yet.
 
 Local AI Maker is a free, open-source (MIT) Windows program that opens a **template exported from the
-author's production pipeline**, checks that your machine can run it, downloads the models it needs, and
+author's production pipeline**, installs everything the template needs, downloads its models, and
 generates **one publication** on your own computer: text with llama.cpp, image / video / music with
 ComfyUI, montage with ffmpeg. You get the files and the caption.
 
 ## What it does
 
+- **Installs the whole stack for you**: a private Python, ComfyUI, llama.cpp (CUDA build) and ffmpeg,
+  at the exact versions the templates were tested with. Every step is shown with its progress and log,
+  an interrupted download resumes, every file is checked by sha256. Nothing is installed system-wide.
 - Opens an exported template (`.json`) and shows its name, format and median views (when measured).
 - Checks the GPU, VRAM, RAM and free disk against what the template requires.
 - Lists the models with size, state and licence link; downloads the missing ones (resumable, sha256 verified).
@@ -18,12 +22,13 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
 ## What it does not do
 
 - **It never posts to any social network.** It only writes files.
-- It does not install ComfyUI or llama.cpp: you point it to your installation in Settings.
-- It never updates anything without you asking.
+- It never updates anything without you asking: when a template needs a newer stack, it tells you and
+  updates only when you click (the previous stack is kept until the new one has generated once).
+- Already have ComfyUI or llama.cpp? You can point Settings to your own installation instead.
 
 ## Requirements
 
-- Windows 11, Python 3.11 (until the installer exists)
+- Windows 11 (no Python needed: the installer brings its own)
 - Nvidia GPU with **12 GB VRAM** or more, **32 GB RAM**, and free disk space per template (shown on its sheet; tens of GB)
 
 ## Licences
