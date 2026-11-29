@@ -107,6 +107,20 @@ def test_installing_everything_reports_each_component(client, fake_installer):
     assert client.get("/api/setup/progress").json()["state"] == "done"
 
 
+def test_the_status_read_right_after_done_sees_the_new_engines(client, fake_installer, monkeypatch, tmp_path):
+    """The page asks for the status as soon as the job says done, while installer.exe is still closing:
+    that status must come from the installer, not the one cached before the install (bouton Install
+    resté affiché, 29/11/2026)."""
+    monkeypatch.setenv("FAKE_DB", str(tmp_path / "installed.json"))
+    monkeypatch.setenv("FAKE_LINGER", "3")
+    assert client.get("/api/setup/status").json()["needs_setup"] is True
+    client.post("/api/setup/install", json={})
+    assert wait(client, "/api/setup/progress")["state"] == "done"
+    status = client.get("/api/setup/status", params={"refresh": True}).json()
+    assert status["needs_setup"] is False
+    assert all(c["state"] == "done" for c in status["components"])
+
+
 def test_progress_while_running_has_bytes_speed_and_time_left(client, fake_installer, monkeypatch):
     monkeypatch.setenv("FAKE_SLOW", "1")
     client.get("/api/setup/status")

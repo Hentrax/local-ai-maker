@@ -199,7 +199,8 @@ def create_app(state: State | None = None) -> FastAPI:
 
     @app.get("/api/setup/status")
     def setup_status(refresh: bool = False):
-        if not state.install.running:
+        # The job says "done" before installer.exe has closed: from then on its status can be read.
+        if not state.install.running or state.install_job.snapshot()["state"] == "done":
             refresh_status(force=refresh)
         return setup.build(state.status, _settings.load(), state.status_error)
 
