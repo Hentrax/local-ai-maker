@@ -5,6 +5,7 @@ import requests
 
 from . import procs
 from .journal import log
+from .settings import server_log_path
 
 
 _OWNED = {"--listen", "--port"}      # set here, never taken from a template
@@ -39,6 +40,7 @@ class ComfyServer:
         self.port = settings.comfy_port
         self.proc = None
         self.owned = False
+        self.log_file = server_log_path("comfyui")
 
     @property
     def base_url(self) -> str:
@@ -51,12 +53,13 @@ class ComfyServer:
         self.port = procs.free_port()
         log(f"Starting ComfyUI on port {self.port} {' '.join(self.extra_args)}".rstrip())
         self.proc = procs.spawn(build_command(self.settings.comfyui_python, self.port, self.extra_args),
-                                cwd=self.settings.comfyui_dir)
+                                cwd=self.settings.comfyui_dir, log_file=self.log_file)
         self.owned = True
         try:
             procs.wait_http(self.base_url + "/system_stats", timeout, self.proc)
         except Exception:
             self.stop()
+            procs.log_tail(self.log_file)
             raise
 
     def stop(self) -> None:

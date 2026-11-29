@@ -31,6 +31,11 @@ def log_path() -> Path:
     return app_dir() / "log.txt"
 
 
+def server_log_path(name: str) -> Path:
+    """Output of a server we launch (`comfyui`, `llama-server`), rewritten at each start."""
+    return app_dir() / f"{name}.log"
+
+
 @dataclass
 class Settings:
     comfyui_dir: str = ""
