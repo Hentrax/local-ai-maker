@@ -1,6 +1,7 @@
 """The installation assistant: what is missing, what it is for, and whether this machine can run it."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from . import installer_run
@@ -15,6 +16,16 @@ COMPONENTS = {
     "editing": {"name": "Editing (ffmpeg)", "steps": ["ffmpeg"]},
 }
 ORDER = list(COMPONENTS)
+# Test mode, for checking the whole graphical installation on a machine without the hardware
+# (Windows Sandbox): the requirement screen still shows what fails, but offers to go on, and the
+# installer runs with --force. Never shown to users: only this environment variable turns it on.
+TEST_MODE_ENV = "LAM_TEST_IGNORE_HARDWARE"
+
+
+def test_mode() -> bool:
+    return os.environ.get(TEST_MODE_ENV) == "1"
+
+
 VERSION_FROM = {"system": "vcredist", "text": "llamacpp", "engine": "comfyui", "editing": "ffmpeg"}
 
 
@@ -92,7 +103,7 @@ def build(status: dict | None, settings: _settings.Settings, error: str = "") ->
     todo = [c for c in comps if c["state"] == "todo"]
     v = verdict(machine)
     return {**base, "components": comps, "needs_setup": bool(todo), "machine": {"rows": hardware_rows(machine)},
-            "verdict": v, "blocked": v["level"] == "blocked",
+            "verdict": v, "blocked": v["level"] == "blocked", "test_mode": test_mode(),
             "total_bytes": sum(s["size"] for c in todo for s in c["steps"] if s["state"] == "todo"),
             "stack": status.get("stack"), "installed": status.get("installed", False)}
 

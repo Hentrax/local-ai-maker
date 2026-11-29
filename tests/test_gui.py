@@ -466,3 +466,11 @@ def test_a_missing_visual_cpp_runtime_is_a_line_to_install(client, fake_installe
     status = client.get("/api/setup/status").json()
     system = status["components"][0]
     assert system["id"] == "system" and system["state"] == "todo" and system["steps"][0]["id"] == "vcredist"
+
+
+def test_test_mode_lets_a_blocked_machine_install_with_force(client, fake_installer, monkeypatch):
+    monkeypatch.setenv("FAKE_PROBLEMS", "1")
+    monkeypatch.setenv("LAM_TEST_IGNORE_HARDWARE", "1")
+    status = client.get("/api/setup/status").json()
+    assert status["blocked"] is True and status["test_mode"] is True       # the screen still says what fails
+    assert client.post("/api/setup/install", json={}).status_code == 200

@@ -205,7 +205,7 @@ def create_app(state: State | None = None) -> FastAPI:
         if state.install.running:
             return {"ok": True, "already": True}
         built = setup.build(state.status, settings)
-        if built["blocked"]:
+        if built["blocked"] and not setup.test_mode():
             raise HTTPException(400, {"message": "This computer does not meet the requirements: "
                                       + " ".join(built["verdict"]["problems"]), "action": ""})
         todo = [(c, st) for c in built["components"] for st in c["steps"] if st["state"] == "todo"]
@@ -214,7 +214,7 @@ def create_app(state: State | None = None) -> FastAPI:
         ids = [st["id"] for _, st in todo]
         planned = [{"id": st["id"], "title": c["name"], "size": st["size"]} for c, st in todo]
         try:
-            argv = setup.install_argv(settings, ids)
+            argv = setup.install_argv(settings, ids, force=built["blocked"] and setup.test_mode())
         except installer_run.InstallerMissing as exc:
             raise HTTPException(400, {"message": str(exc), "action": "Use your own ComfyUI and llama.cpp instead."})
         state.install.start(argv, planned)

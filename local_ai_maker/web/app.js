@@ -161,6 +161,7 @@ function showCheckScreen() {
       ok ? null : h("div", { class: "notice bad", role: "alert" }, icon("alert"), h("div", null, d.verdict.problems.map((p) => h("div", { text: p })))),
       list,
       ok && warnings.length ? h("div", { class: "row center" }, btn("Continue", { class: "primary", onclick: showInstallScreen }, "check")) : null,
+      !ok && d.test_mode ? h("div", { class: "row center" }, btn("Continue anyway (test mode)", { onclick: showInstallScreen }, "alert")) : null,
       ok ? null : h("div", { class: "row center" }, btn("Check again", { class: "primary", onclick: async () => { S.data = await api("/api/setup/status?refresh=true"); showCheckScreen(); } }, "check")),
       ok ? null : h("p", { class: "muted" }, "Already have ComfyUI and llama.cpp? ", btn("Use my own installation", { class: "link", onclick: useOwn }))));
   if (ok && !warnings.length) S.advance = setTimeout(showInstallScreen, 2200);   // a warning waits to be read
