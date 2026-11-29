@@ -211,11 +211,11 @@ func TestStatusJSONListsEveryComponent(t *testing.T) {
 	ids := map[string]Component{}
 	for _, c := range st.Components {
 		ids[c.ID] = c
-		if c.State != "missing" {
+		if c.State != "missing" && c.ID != "vcredist" { // the Visual C++ runtime depends on the machine
 			t.Fatalf("%s should be missing: %v", c.ID, c)
 		}
 	}
-	for _, id := range []string{"python", "uv", "reader", "comfyui", "comfyui-env", "llamacpp", "ffmpeg"} {
+	for _, id := range []string{"python", "uv", "reader", "vcredist", "comfyui", "comfyui-env", "llamacpp", "ffmpeg"} {
 		if _, ok := ids[id]; !ok {
 			t.Errorf("component %s absent", id)
 		}

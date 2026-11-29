@@ -75,3 +75,8 @@ func runSplash(sp *splash, cancel func()) {
 }
 
 func attachParentConsole() {}
+
+// The Visual C++ runtime is a Windows matter.
+func vcRuntimeOK(minMinor int) error { return nil }
+
+func runElevated(file, params string) (uint32, error) { return 0, nil }

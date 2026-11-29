@@ -167,7 +167,7 @@ function showCheckScreen() {
 }
 
 // ---- screen 2: the engines ----
-const COMP_ICON = { text: "text", engine: "film", editing: "tool" };
+const COMP_ICON = { system: "tool", text: "text", engine: "film", editing: "tool" };
 
 function stepsOf(c) { return c.steps.map((s) => (S.job && S.job.steps.find((x) => x.id === s.id)) || null); }
 
@@ -207,7 +207,9 @@ function showInstallScreen() {
   S.logBox = h("pre"); S.logWrap = h("details", { class: "log" }, h("summary", { text: "Show details" }), S.logBox);
   $("view-setup").replaceChildren(h("div", { class: "stage" },
     h("h1", { id: "h-setup", text: "Setting up your engines" }),
-    h("p", { class: "muted", text: "Installed once, in your user folder. Nothing is installed system-wide, and you can stop and resume at any time." }),
+    h("p", { class: "muted", text: S.data.components.some((c) => c.id === "system" && c.state === "todo")
+      ? "Installed once, in your user folder, and you can stop and resume at any time. Only the Microsoft Visual C++ libraries go into Windows itself: Windows will ask for your permission."
+      : "Installed once, in your user folder. Nothing is installed system-wide, and you can stop and resume at any time." }),
     S.list, S.overall, S.error, S.actions, S.logWrap));
   renderInstall();
   pollSetup();

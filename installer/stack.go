@@ -78,6 +78,13 @@ type Stack struct {
 		Version string `json:"version"`
 		File
 	} `json:"ffmpeg"`
+	// The Microsoft Visual C++ runtime torch and llama.cpp load. Installed (system-wide, with
+	// Windows' permission prompt) only when Windows lacks it or has a version older than 14.MinMinor.
+	VCRedist struct {
+		Version  string `json:"version"`
+		MinMinor int    `json:"min_minor"`
+		File
+	} `json:"vcredist"`
 }
 
 var hex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -88,6 +95,7 @@ func (s *Stack) Validate() error {
 		"python": s.Python.File, "uv": s.UV.File, "comfyui": s.ComfyUI.File,
 		"torch": s.ComfyUI.Torch.File, "torchvision": s.ComfyUI.Torchvision.File,
 		"llamacpp": s.LlamaCpp.File, "llamacpp.cudart": s.LlamaCpp.Cudart, "ffmpeg": s.FFmpeg.File,
+		"vcredist": s.VCRedist.File,
 	}
 	for _, w := range s.ComfyUI.ExtraWheels {
 		need["wheel "+w.Name] = w.File

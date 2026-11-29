@@ -22,6 +22,19 @@ type Step struct {
 
 	Version string // pinned version, shown by `status --json`
 	Size    int64  // bytes to download, shown by `status --json`
+
+	// System: something Windows may already have (the Visual C++ runtime): done as soon as
+	// Verify passes, whether or not this installer put it there.
+	System bool
+}
+
+// Done tells whether the step is in place: recorded with its key and verified, or for a
+// System step, verified alone.
+func (s Step) Done(recorded string) bool {
+	if s.Verify == nil || (!s.System && recorded != s.Key) {
+		return false
+	}
+	return s.Verify() == nil
 }
 
 type stepState struct {
@@ -38,7 +51,7 @@ func RunSteps(ctx context.Context, stateFile string, steps []Step, force bool) e
 	for i, s := range steps {
 		head := fmt.Sprintf("[%d/%d] %s", i+1, len(steps), s.Title)
 		ui.StepStart(s.ID, s.Title, i+1, len(steps))
-		if !force && st.Steps[s.ID] == s.Key && s.Verify != nil && s.Verify() == nil {
+		if !force && s.Done(st.Steps[s.ID]) {
 			ui.Say("%s: already done, skipped", head)
 			ui.StepSkipped(s.ID)
 			continue

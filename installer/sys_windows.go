@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -98,3 +99,83 @@ func startMenuDir() string {
 }
 
 const isWindows = true
+
+var (
+	advapi32          = syscall.NewLazyDLL("advapi32.dll")
+	procRegGetValue   = advapi32.NewProc("RegGetValueW")
+	shell32           = syscall.NewLazyDLL("shell32.dll")
+	procShellExecEx   = shell32.NewProc("ShellExecuteExW")
+	procWaitForSingle = kernel32.NewProc("WaitForSingleObject")
+	procExitCode      = kernel32.NewProc("GetExitCodeProcess")
+)
+
+// regDWORD reads a DWORD under HKEY_LOCAL_MACHINE, in the 64-bit view of the registry.
+func regDWORD(key, value string) (uint32, bool) {
+	k, _ := syscall.UTF16PtrFromString(key)
+	v, _ := syscall.UTF16PtrFromString(value)
+	var data, size uint32 = 0, 4
+	const hklm, rtDWORD, view64 = 0x80000002, 0x10, 0x10000
+	r, _, _ := procRegGetValue.Call(hklm, uintptr(unsafe.Pointer(k)), uintptr(unsafe.Pointer(v)), rtDWORD|view64,
+		0, uintptr(unsafe.Pointer(&data)), uintptr(unsafe.Pointer(&size)))
+	return data, r == 0
+}
+
+// vcRuntimeOK checks the Microsoft Visual C++ runtime (x64) torch and llama.cpp load: registered
+// as installed, version 14.minMinor or newer, and its DLLs in System32.
+func vcRuntimeOK(minMinor int) error {
+	const key = `SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64`
+	inst, ok1 := regDWORD(key, "Installed")
+	major, ok2 := regDWORD(key, "Major")
+	minor, ok3 := regDWORD(key, "Minor")
+	if !ok1 || !ok2 || !ok3 || inst != 1 {
+		return fmt.Errorf("the Microsoft Visual C++ runtime is not installed")
+	}
+	if major < 14 || (major == 14 && int(minor) < minMinor) {
+		return fmt.Errorf("the Microsoft Visual C++ runtime is too old (14.%d, 14.%d or newer needed)", minor, minMinor)
+	}
+	for _, dll := range []string{"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"} {
+		if _, err := os.Stat(filepath.Join(os.Getenv("WINDIR"), "System32", dll)); err != nil {
+			return fmt.Errorf("the Microsoft Visual C++ runtime is incomplete (%s missing)", dll)
+		}
+	}
+	return nil
+}
+
+type shellExecuteInfo struct {
+	Size         uint32
+	Mask         uint32
+	Hwnd         uintptr
+	Verb         *uint16
+	File         *uint16
+	Parameters   *uint16
+	Directory    *uint16
+	Show         int32
+	InstApp      uintptr
+	IDList       uintptr
+	Class        *uint16
+	KeyClass     uintptr
+	HotKey       uint32
+	IconOrSystem uintptr
+	Process      uintptr
+}
+
+// runElevated starts file with Windows' permission prompt (UAC) and waits for its exit code.
+func runElevated(file, params string) (uint32, error) {
+	verb, _ := syscall.UTF16PtrFromString("runas")
+	f, _ := syscall.UTF16PtrFromString(file)
+	p, _ := syscall.UTF16PtrFromString(params)
+	info := shellExecuteInfo{Mask: 0x40 | 0x100, Verb: verb, File: f, Parameters: p, Show: 1} // NOCLOSEPROCESS | NOASYNC
+	info.Size = uint32(unsafe.Sizeof(info))
+	if r, _, err := procShellExecEx.Call(uintptr(unsafe.Pointer(&info))); r == 0 {
+		if errno, ok := err.(syscall.Errno); ok && errno == 1223 { // ERROR_CANCELLED
+			return 0, fmt.Errorf("Windows did not get permission to install the Microsoft Visual C++ runtime: " +
+				"run the installation again and answer Yes to Windows' prompt")
+		}
+		return 0, fmt.Errorf("could not start the Microsoft Visual C++ installer: %v", err)
+	}
+	defer syscall.CloseHandle(syscall.Handle(info.Process))
+	procWaitForSingle.Call(info.Process, 0xFFFFFFFF)
+	var code uint32
+	procExitCode.Call(info.Process, uintptr(unsafe.Pointer(&code)))
+	return code, nil
+}

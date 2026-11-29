@@ -344,7 +344,7 @@ func BuildStatus(ctx context.Context, l Layout) (*StatusJSON, error) {
 	out.Components = []Component{}
 	for _, step := range in.Steps() {
 		state := "missing"
-		if st.Steps[step.ID] == step.Key && step.Verify != nil && step.Verify() == nil {
+		if step.Done(st.Steps[step.ID]) {
 			state = "ok"
 		}
 		out.Components = append(out.Components, Component{step.ID, step.Title, step.Version, step.Size, state})
@@ -385,7 +385,7 @@ func Status(ctx context.Context, l Layout) error {
 	_ = readJSON(in.P.StateFile(), &st)
 	for _, step := range in.Steps() {
 		state := "missing"
-		if st.Steps[step.ID] == step.Key && step.Verify != nil && step.Verify() == nil {
+		if step.Done(st.Steps[step.ID]) {
 			state = "ok"
 		}
 		ui.Say("  %-60s %s", step.Title, state)

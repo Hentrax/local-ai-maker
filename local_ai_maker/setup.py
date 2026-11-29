@@ -8,12 +8,14 @@ from . import settings as _settings
 
 # What the user sees: one line per engine, named by what it does. `steps` are the installer's step ids.
 COMPONENTS = {
+    # Windows usually has it already (games and drivers bring it); otherwise Windows asks for permission.
+    "system": {"name": "Windows libraries (Microsoft Visual C++)", "steps": ["vcredist"]},
     "text": {"name": "Text (llama.cpp)", "steps": ["llamacpp"]},
     "engine": {"name": "Images, video & music (ComfyUI)", "steps": ["comfyui", "comfyui-env"]},
     "editing": {"name": "Editing (ffmpeg)", "steps": ["ffmpeg"]},
 }
 ORDER = list(COMPONENTS)
-VERSION_FROM = {"text": "llamacpp", "engine": "comfyui", "editing": "ffmpeg"}
+VERSION_FROM = {"system": "vcredist", "text": "llamacpp", "engine": "comfyui", "editing": "ffmpeg"}
 
 
 def check_row(label: str, found: str, need: str, ok: bool) -> dict:

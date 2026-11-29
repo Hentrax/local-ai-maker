@@ -12,7 +12,8 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
 
 - **Installs the whole stack for you**: a private Python, ComfyUI, llama.cpp (CUDA build) and ffmpeg,
   at the exact versions the templates were tested with. Every step is shown with its progress and log,
-  an interrupted download resumes, every file is checked by sha256. Nothing is installed system-wide.
+  an interrupted download resumes, every file is checked by sha256. Nothing is installed system-wide, except Microsoft's Visual C++ libraries when
+  Windows lacks them.
 - Opens an exported template (`.json`) and shows its name and format.
 - Checks the GPU, VRAM, RAM and free disk against what the template requires.
 - Lists the models with size, state and licence link; downloads the missing ones (resumable, sha256 verified).
@@ -43,10 +44,12 @@ This is what the application reads.
 The installer checks your machine first (Nvidia RTX 30 series or newer with 12 GB VRAM or more, a driver recent enough for
 CUDA 13, 32 GB RAM, 200 GB free disk; an RTX 30 card gets a warning, see Requirements) and stops with a readable message if it is not enough (`--force` is for development only; the application never uses it).
 
-**What it installs, and where.** Everything goes under `%LOCALAPPDATA%\local-ai-maker\`, nothing system-wide
-and no administrator rights: a private Python 3.11 and `uv`, the reader in its own environment, ComfyUI at a
+**What it installs, and where.** Everything goes under `%LOCALAPPDATA%\local-ai-maker\`, without administrator
+rights: a private Python 3.11 and `uv`, the reader in its own environment, ComfyUI at a
 pinned commit with its own environment (torch 2.11 for CUDA 13 and dependencies pinned by hash), the official
-llama.cpp CUDA build and a static ffmpeg. The only thing outside that folder is the Start menu shortcut. Model
+llama.cpp CUDA build and a static ffmpeg. The only things outside that folder are the Start menu shortcut and, when Windows lacks it, Microsoft's Visual C++
+runtime (torch and llama.cpp need it): the official installer from Microsoft, pinned by sha256, which Windows asks
+your permission to run. Most PCs already have it (games and drivers install it). Model
 weights go to `models\`, generated publications to `output\`.
 
 **Safe to interrupt.** Every download resumes where it stopped, every file is checked against a pinned sha256

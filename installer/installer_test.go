@@ -545,3 +545,16 @@ func TestSplashFraction(t *testing.T) {
 		t.Fatal("finished")
 	}
 }
+
+func TestSystemStepIsDoneWhenVerifiedAlone(t *testing.T) {
+	ok := func() error { return nil }
+	if !(Step{Key: "k", Verify: ok, System: true}).Done("") {
+		t.Fatal("a system step already on the machine is done")
+	}
+	if (Step{Key: "k", Verify: ok}).Done("") {
+		t.Fatal("an ordinary step needs its recorded key")
+	}
+	if !(Step{Key: "k", Verify: ok}).Done("k") {
+		t.Fatal("recorded and verified")
+	}
+}

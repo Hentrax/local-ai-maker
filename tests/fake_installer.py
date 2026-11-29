@@ -48,7 +48,9 @@ if cmd == "status":
              ("reader", "reader", "0.1.0", 0, "ok"),
              ("comfyui", "ComfyUI", "5f0d863", 13819219, "missing"),
              ("comfyui-env", "ComfyUI environment", "2.11.0+cu130", 1990139798, "missing"),
-             ("llamacpp", "llama.cpp", "b12418", 629766566, "missing"), ("ffmpeg", "ffmpeg", "9.1", 119467219, "missing")]
+             ("llamacpp", "llama.cpp", "b12418", 629766566, "missing"), ("ffmpeg", "ffmpeg", "9.1", 119467219, "missing"),
+             ("vcredist", "Microsoft Visual C++ runtime", "14.52.37029.0", 18863624,
+              "missing" if os.environ.get("FAKE_NO_VCREDIST") else "ok")]
     comps = [(a, b, c, d, "ok" if a in installed() else st) for a, b, c, d, st in comps]
     if os.environ.get("FAKE_ALL_DONE"):
         comps = [(a, b, c, d, "ok") for a, b, c, d, _ in comps]

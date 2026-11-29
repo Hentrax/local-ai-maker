@@ -53,13 +53,14 @@ def test_without_an_installer_the_app_falls_back_to_the_settings_screen(client):
 def test_status_lists_the_three_engines_by_what_they_do(client, fake_installer):
     status = client.get("/api/setup/status").json()
     assert status["mode"] == "installer" and status["needs_setup"] is True and status["blocked"] is False
-    assert [c["name"] for c in status["components"]] == ["Text (llama.cpp)", "Images, video & music (ComfyUI)",
-                                                         "Editing (ffmpeg)"]
-    text, engine, editing = status["components"]
+    assert [c["name"] for c in status["components"]] == ["Windows libraries (Microsoft Visual C++)", "Text (llama.cpp)",
+                                                         "Images, video & music (ComfyUI)", "Editing (ffmpeg)"]
+    system, text, engine, editing = status["components"]
+    assert system["state"] == "done"                                                # most PCs already have it
     assert [s["id"] for s in engine["steps"]] == ["comfyui", "comfyui-env"]           # ComfyUI and its environment: one line
     assert engine["size"] == 13819219 + 1990139798 and engine["version"] == "5f0d863" and engine["state"] == "todo"
     assert text["version"] == "b12418" and editing["version"] == "9.1"
-    assert status["total_bytes"] == sum(c["size"] for c in status["components"])
+    assert status["total_bytes"] == sum(c["size"] for c in status["components"] if c["state"] == "todo")
     labels = [r["label"] for r in status["machine"]["rows"]]
     assert labels == ["Graphics card", "Video memory", "Nvidia driver", "Memory (RAM)", "Free disk space"]
     assert all(r["ok"] for r in status["machine"]["rows"]) and status["verdict"]["level"] == "ok"
@@ -458,3 +459,10 @@ def test_a_warning_lets_the_install_go_on(client, fake_installer, monkeypatch):
     status = client.get("/api/setup/status").json()
     assert status["blocked"] is False and status["verdict"]["level"] == "warn"
     assert "not tested" in status["verdict"]["warnings"][0] and status["verdict"]["problems"] == []
+
+
+def test_a_missing_visual_cpp_runtime_is_a_line_to_install(client, fake_installer, monkeypatch):
+    monkeypatch.setenv("FAKE_NO_VCREDIST", "1")
+    status = client.get("/api/setup/status").json()
+    system = status["components"][0]
+    assert system["id"] == "system" and system["state"] == "todo" and system["steps"][0]["id"] == "vcredist"

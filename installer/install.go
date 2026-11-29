@@ -130,6 +130,32 @@ func (in *Installer) Steps() []Step {
 		},
 		in.readerStep(),
 		{
+			ID: "vcredist", Title: "Microsoft Visual C++ runtime " + s.VCRedist.Version, Key: s.VCRedist.SHA256, System: true,
+			Verify: func() error { return vcRuntimeOK(s.VCRedist.MinMinor) },
+			Run: func(ctx context.Context) error {
+				if vcRuntimeOK(s.VCRedist.MinMinor) == nil {
+					return nil // already on this computer (games and drivers often bring it)
+				}
+				a, err := in.fetch(ctx, s.VCRedist.File, "Visual C++ runtime")
+				if err != nil {
+					return err
+				}
+				ui.Say("      Windows asks for your permission: this is Microsoft's own installer")
+				code, err := runElevated(a, "/install /quiet /norestart")
+				if err != nil {
+					return err
+				}
+				switch code {
+				case 0, 1638: // installed, or a newer version is already there
+				case 3010:
+					ui.Warn("the Visual C++ runtime asks for a restart of Windows; Local AI Maker works without it in most cases")
+				default:
+					return fmt.Errorf("the Microsoft Visual C++ installer stopped with code %d", code)
+				}
+				return nil
+			},
+		},
+		{
 			ID: "comfyui", Title: "ComfyUI " + short(s.ComfyUI.Commit) + " (" + s.ComfyUI.Date + ")", Key: s.ComfyUI.SHA256,
 			Verify: fileExists(filepath.Join(p.ComfyDir(), "main.py")),
 			Run: func(ctx context.Context) error {
@@ -194,6 +220,7 @@ func (in *Installer) Steps() []Step {
 		"comfyui-env": {s.ComfyUI.Torch.Version, comfyEnvSize(s)},
 		"llamacpp":    {s.LlamaCpp.Build, s.LlamaCpp.Size + s.LlamaCpp.Cudart.Size},
 		"ffmpeg":      {s.FFmpeg.Version, s.FFmpeg.Size},
+		"vcredist":    {s.VCRedist.Version, s.VCRedist.Size},
 	}
 	for i := range steps {
 		steps[i].Version, steps[i].Size = meta[steps[i].ID].version, meta[steps[i].ID].size
