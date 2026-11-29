@@ -527,3 +527,26 @@ def test_a_dropped_json_is_refused_before_being_read(client, sample_doc):
     r = client.post("/api/template/upload", json={"name": "export.json", "text": json.dumps(sample_doc)})
     assert r.status_code == 400 and ".laim" in r.json()["detail"]["message"]
     assert not (_settings.app_dir() / "templates").exists() or not list((_settings.app_dir() / "templates").iterdir())
+
+
+# ---------- template given at start (double-click on a .laim) ----------
+
+def test_a_template_given_at_start_is_open_when_the_page_loads(user_settings, sample_doc, tmp_path):
+    _settings.save(user_settings)
+    p = tmp_path / "given.laim"
+    p.write_text(json.dumps(sample_doc), encoding="utf-8")
+    state = app_module.State()
+    app_module.open_at_launch(state, str(p))
+    client = TestClient(create_app(state))
+    assert client.get("/api/template/launch").json() == {"open": True, "error": None}
+    assert client.get("/api/template").json()["name"] == "sample_template"
+
+
+def test_a_file_given_at_start_that_cannot_open_says_why(user_settings, sample_doc, tmp_path):
+    _settings.save(user_settings)
+    p = tmp_path / "given.json"
+    p.write_text(json.dumps(sample_doc), encoding="utf-8")
+    state = app_module.State()
+    app_module.open_at_launch(state, str(p))
+    launch = TestClient(create_app(state)).get("/api/template/launch").json()
+    assert launch["open"] is False and ".laim" in launch["error"]["message"] and launch["error"]["action"]

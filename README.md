@@ -32,6 +32,7 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
 A template is **one file ending in `.laim`** (Local AI Maker). Inside, it is plain **JSON** (UTF-8): open it in any
 text editor to read every instruction the model gets, every model it downloads and where from. The `.laim` extension
 only tells a Local AI Maker template apart from any other JSON file; the reader opens `.laim` files and nothing else.
+Once Local AI Maker is installed, **double-clicking a `.laim` file opens it** in the application.
 
 **Open and readable by anyone.** The format is described here, the reader that runs it is MIT, and nothing in it is
 hidden or encrypted: you can read it, edit your copy, or write your own program that runs it. It holds no secret,
@@ -75,7 +76,9 @@ CUDA 13, 32 GB RAM, 200 GB free disk; an RTX 30 card gets a warning, see Require
 **What it installs, and where.** Everything goes under `%LOCALAPPDATA%\local-ai-maker\`, without administrator
 rights: a private Python 3.11 and `uv`, the reader in its own environment, ComfyUI at a
 pinned commit with its own environment (torch 2.11 for CUDA 13 and dependencies pinned by hash), the official
-llama.cpp CUDA build and a static ffmpeg. The only things outside that folder are the Start menu shortcut and, when Windows lacks it, Microsoft's Visual C++
+llama.cpp CUDA build and a static ffmpeg. The only things outside that folder are the Start menu shortcut, the
+association of `.laim` files with Local AI Maker (for your user only, under `HKEY_CURRENT_USER\Software\Classes`)
+and, when Windows lacks it, Microsoft's Visual C++
 runtime (torch and llama.cpp need it): the official installer from Microsoft, pinned by sha256, which Windows asks
 your permission to run. Most PCs already have it (games and drivers install it). Model
 weights go to `models\`, generated publications to `output\`.
@@ -100,7 +103,13 @@ A *stack* is a set of versions tested together (`stack.json`). On `update`, the 
 reader writes `validated.json` (`{"stack": N}`) after the new one has produced a generation; the installer then
 removes the old one.
 
-**Uninstall:** delete `%LOCALAPPDATA%\local-ai-maker\` and the Start menu shortcut.
+**Uninstall:** delete `%LOCALAPPDATA%\local-ai-maker\` and the Start menu shortcut, then remove the `.laim`
+association:
+
+```
+reg delete HKCU\Software\Classes\.laim /f
+reg delete HKCU\Software\Classes\LocalAIMaker.Template /f
+```
 
 ## Requirements
 

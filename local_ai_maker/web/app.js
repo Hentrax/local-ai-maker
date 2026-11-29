@@ -596,6 +596,11 @@ setInterval(() => { if (!$("view-log").hidden) loadLog(); }, 2000);
 // ================= START =================
 (async function init() {
   buildCreate();
+  try {      // a double-click on a .laim file starts the application with that template
+    const launch = await api("/api/template/launch");
+    if (launch.error) banner(launch.error.message + (launch.error.action ? " " + launch.error.action : ""));
+    else if (launch.open) setSummary(await api("/api/template"));
+  } catch { /* nothing given at start */ }
   let st;
   try { st = await api("/api/setup/status"); } catch (e) { return banner(e.message); }
   lockNav(st.mode === "installer" && st.needs_setup);

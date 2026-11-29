@@ -40,11 +40,25 @@ class State:
         self.status: dict | None = None
         self.status_error = ""
         self.status_at = 0.0
+        self.launch_error: dict | None = None    # the .laim given at start could not be opened
 
     @staticmethod
     def idle_gen() -> dict:
         return {"state": "idle", "message": "", "result": None, "count": 0, "items": [], "fraction": 0.0,
                 "label": ""}
+
+
+def open_at_launch(state: State, path: str) -> None:
+    """The template given on the command line (a double-click on a .laim file): opened before the
+    window shows, or the reason it could not be, for the page to say."""
+    try:
+        doc = template_file.load_template(path)
+    except template_file.TemplateError as exc:
+        state.launch_error = {"message": str(exc), "action": exc.action}
+        log(f"Could not open {path}: {exc}")
+        return
+    state.doc, state.path = doc, str(path)
+    log(f"Opened template {doc.get('name', '')}")
 
 
 def _gib(n) -> float | None:
@@ -257,6 +271,11 @@ def create_app(state: State | None = None) -> FastAPI:
         except template_file.TemplateError as exc:
             raise HTTPException(400, {"message": str(exc), "action": exc.action})
         return adopt(doc, body["path"])
+
+    @app.get("/api/template/launch")
+    def launch_result():
+        """What became of the template given at start: open, or why not."""
+        return {"open": state.doc is not None, "error": state.launch_error}
 
     @app.post("/api/template/upload")
     def upload_template(body: dict = Body(...)):
