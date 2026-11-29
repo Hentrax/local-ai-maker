@@ -345,14 +345,13 @@ function renderSheet() {
   const dl = h("div", { class: "row spread" },
     h("span", { class: "stat", text: missing.length ? `${missing.length} file${missing.length > 1 ? "s" : ""} to download, ${s.missing_gb ?? "?"} GB`
       : blocked.length ? "The other models are on your computer." : "All the models are on your computer." }),
-    missing.length ? h("div", { class: "row" }, btn("Stop", { id: "dl-stop", hidden: true, onclick: () => api("/api/models/stop", {}) }, "stop"),
-      btn(`Download all (${s.missing_gb ?? "?"} GB)`, { id: "dl", class: "primary", onclick: () => startFetch() }, "download")) : null);
+    missing.length ? btn("Stop downloading", { id: "dl-stop", hidden: true, onclick: () => api("/api/models/stop", {}) }, "stop") : null);
   box.replaceChildren(
     h("div", { class: "row spread" }, h("p", { class: "muted", text: s.description || "" }),
       pill(FORMAT_LABEL[s.format] || s.format || "Publication", "accent")),
     s.hardware.problems.length ? notice("warn", "This template asks for more than this computer has.", s.hardware.problems.join(" ")) : null,
     blocked.length ? notice("warn", `${blocked.length === 1 ? "One model needs" : blocked.length + " models need"} a licence accepted on Hugging Face.`,
-      "Download all takes every other model now. For " + blocked.map((x) => x.file).join(", ") + ": accept the licence on its page, add your Hugging Face token in Settings, then download it.") : null,
+      "Download models (at the top) takes every other model now. For " + blocked.map((x) => x.file).join(", ") + ": accept the licence on its page, add your Hugging Face token in Settings, then download it.") : null,
     s.setting_problems.length ? notice("warn", "Some paths are not set.", s.setting_problems[0] + " Open Settings to fix it.") : null,
     ...groups, dl, C.fetchNote);
   if (C.fetchJob && C.fetchJob.state === "running") renderFetch(C.fetchJob);
@@ -407,7 +406,6 @@ async function startFetch(files) {
 
 function renderFetch(job) {
   const running = job.state === "running";
-  if ($("dl")) $("dl").disabled = running;
   for (const b of C.sheet.querySelectorAll(".rowdl")) b.disabled = running;
   if ($("dl-stop")) $("dl-stop").hidden = !running;
   for (const st of job.steps || []) {
