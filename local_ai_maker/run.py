@@ -16,7 +16,7 @@ class Api:
     def pick_file(self) -> str:
         import webview
 
-        res = self.window.create_file_dialog(webview.OPEN_DIALOG, file_types=("Template (*.json)",))
+        res = self.window.create_file_dialog(webview.OPEN_DIALOG, file_types=("Local AI Maker template (*.laim)",))
         return res[0] if res else ""
 
     def pick_folder(self) -> str:

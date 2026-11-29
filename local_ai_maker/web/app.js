@@ -282,7 +282,7 @@ function buildCreate() {
   C.countOut = h("output", { id: "count", "aria-live": "polite", text: String(C.count) });
   const step = (d) => () => { C.count = Math.min(20, Math.max(1, C.count + d)); C.countOut.textContent = String(C.count); };
   C.pickLabel = h("span", { class: "pick-name", text: "Choose a template" });
-  C.pick = h("button", { class: "pick", id: "pick", onclick: chooseTemplate, title: "Choose a template file, or drop one here" }, icon("upload"), C.pickLabel);
+  C.pick = h("button", { class: "pick", id: "pick", onclick: chooseTemplate, title: "Choose a .laim template, or drop one here" }, icon("upload"), C.pickLabel);
   C.genBtn = btn("Create", { id: "gen", class: "primary big", onclick: onMainButton }, "wand");
   C.stopBtn = btn("Stop", { id: "gen-stop", hidden: true, onclick: stopGenerate }, "stop");
   C.band = h("div", { class: "band", id: "drop" },
@@ -297,7 +297,7 @@ function buildCreate() {
   document.addEventListener("drop", (e) => e.preventDefault());
   C.genView = h("div", { class: "card flat", hidden: true });
   C.sheet = h("div", { class: "sheet" });
-  C.hint = h("p", { class: "muted center-text", text: "Drop a template file on the bar above, or choose one. Nothing is ever posted: you get files and a caption." });
+  C.hint = h("p", { class: "muted center-text", text: "Drop a .laim template on the bar above, or choose one. Nothing is ever posted: you get files and a caption." });
   v.replaceChildren(h("h1", { class: "sr", id: "h-create", text: "Create publications" }), C.band, C.genView, C.hint, C.sheet);
   C.built = true;
   syncGenerate();
@@ -307,7 +307,7 @@ async function chooseTemplate() {
   const n = native();
   if (n) { const p = await n.pick_file(); if (p) openPath(p); }
   else {
-    const input = h("input", { type: "file", accept: ".json,application/json" });
+    const input = h("input", { type: "file", accept: ".laim" });
     input.onchange = () => input.files[0] && readDropped(input.files[0]);
     input.click();
   }
