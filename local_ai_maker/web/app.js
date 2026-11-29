@@ -17,6 +17,7 @@ const ICONS = {
   check: '<path d="m5 12 5 5L20 7"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
   upload: '<path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
   download: '<path d="M12 4v12m0 0-4-4m4 4 4-4M4 20h16"/>',
+  key: '<circle cx="7.5" cy="15.5" r="3.5"/><path d="m10 13 9-9m-3 3 2 2m-4 0 2 2"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>', play: '<path d="m8 5 11 7-11 7z"/>',
@@ -282,7 +283,7 @@ function buildCreate() {
   const step = (d) => () => { C.count = Math.min(20, Math.max(1, C.count + d)); C.countOut.textContent = String(C.count); };
   C.pickLabel = h("span", { class: "pick-name", text: "Choose a template" });
   C.pick = h("button", { class: "pick", id: "pick", onclick: chooseTemplate, title: "Choose a template file, or drop one here" }, icon("upload"), C.pickLabel);
-  C.genBtn = btn("Create", { id: "gen", class: "primary big", onclick: startGenerate }, "wand");
+  C.genBtn = btn("Create", { id: "gen", class: "primary big", onclick: onMainButton }, "wand");
   C.stopBtn = btn("Stop", { id: "gen-stop", hidden: true, onclick: stopGenerate }, "stop");
   C.band = h("div", { class: "band", id: "drop" },
     h("div", { class: "grow" }, C.pick),
@@ -333,7 +334,8 @@ function renderSheet() {
   C.pickLabel.textContent = s ? s.name : "Choose a template";
   C.pick.classList.toggle("chosen", !!s);
   if (!s) { box.replaceChildren(); syncGenerate(); return; }
-  const missing = s.models.filter((x) => x.state !== "present");
+  const missing = downloadable(s);
+  const blocked = s.models.filter(needsLicence);
   const byGroup = {};
   for (const m of s.models) (byGroup[groupOf(m.role)] ||= []).push(m);
   const groups = GROUPS.filter(([id]) => byGroup[id]).map(([id, label, ic]) => h("div", { class: "card group" },
@@ -341,34 +343,56 @@ function renderSheet() {
     h("div", { class: "files" }, byGroup[id].map(modelRow))));
   C.fetchNote = h("div", { hidden: true });
   const dl = h("div", { class: "row spread" },
-    h("span", { class: "stat", text: missing.length ? `${missing.length} file${missing.length > 1 ? "s" : ""} to download, ${s.missing_gb ?? "?"} GB` : "All the models are on your computer." }),
+    h("span", { class: "stat", text: missing.length ? `${missing.length} file${missing.length > 1 ? "s" : ""} to download, ${s.missing_gb ?? "?"} GB`
+      : blocked.length ? "The other models are on your computer." : "All the models are on your computer." }),
     missing.length ? h("div", { class: "row" }, btn("Stop", { id: "dl-stop", hidden: true, onclick: () => api("/api/models/stop", {}) }, "stop"),
-      btn(`Download missing models (${s.missing_gb ?? "?"} GB)`, { id: "dl", class: "primary", onclick: startFetch }, "download")) : null);
+      btn(`Download all (${s.missing_gb ?? "?"} GB)`, { id: "dl", class: "primary", onclick: () => startFetch() }, "download")) : null);
   box.replaceChildren(
     h("div", { class: "row spread" }, h("p", { class: "muted", text: s.description || "" }),
       pill(FORMAT_LABEL[s.format] || s.format || "Publication", "accent")),
     s.hardware.problems.length ? notice("warn", "This template asks for more than this computer has.", s.hardware.problems.join(" ")) : null,
+    blocked.length ? notice("warn", `${blocked.length === 1 ? "One model needs" : blocked.length + " models need"} a licence accepted on Hugging Face.`,
+      "Download all takes every other model now. For " + blocked.map((x) => x.file).join(", ") + ": accept the licence on its page, add your Hugging Face token in Settings, then download it.") : null,
     s.setting_problems.length ? notice("warn", "Some paths are not set.", s.setting_problems[0] + " Open Settings to fix it.") : null,
     ...groups, dl, C.fetchNote);
   if (C.fetchJob && C.fetchJob.state === "running") renderFetch(C.fetchJob);
   syncGenerate();
 }
 
+// A model that needs a licence: shown before any download, with the two things to do.
+const needsLicence = (x) => x.state !== "present" && x.needs_token;
+// What "download all" takes: everything missing that can be downloaded now.
+const downloadable = (s) => s.models.filter((x) => x.state !== "present" && !x.needs_token);
+
 function modelRow(x) {
-  const [label, kind] = MODEL_STATE[x.state] || [x.state, ""];
+  const [label, kind] = needsLicence(x) ? ["Licence to accept", "warn"] : MODEL_STATE[x.state] || [x.state, ""];
   const links = [];
   if (x.hf_url) links.push(h("a", { href: x.hf_url, text: "Model page" }));
   if (x.license_url && x.license_url !== x.hf_url) links.push(h("a", { href: x.license_url, text: "Licence" }));
-  if (x.gated) links.push(h("span", { class: "faint", text: "Gated: accept the licence on its page" }));
+  if (x.gated && !needsLicence(x)) links.push(h("span", { class: "faint", text: "Gated: its licence must be accepted on its page" }));
+  const licence = needsLicence(x) ? h("div", { class: "licence" },
+    h("span", { class: "muted", text: "This model has its own licence. Accept it on Hugging Face, then add your Hugging Face token so Local AI Maker can download it." }),
+    h("div", { class: "row" }, h("a", { href: x.license_url || x.hf_url, text: "Accept the licence" }),
+      btn("Add a token", { class: "small", onclick: () => show("settings") }, "key"))) : null;
+  const action = x.state !== "present" && !needsLicence(x)
+    ? btn("Download", { class: "small rowdl", onclick: () => startFetch([x.file]) }, "download") : null;
   return h("div", { class: "file", "data-file": x.file },
-    h("div", null, h("div", { class: "fn", text: x.file }), h("small", { text: `${x.size_gb ?? "?"} GB` }), links.length ? h("div", { class: "links" }, links) : null),
-    h("div", { class: "row" }, pill(label, kind), h("span", { class: "dlstate" })),
+    h("div", null, h("div", { class: "fn", text: x.file }), h("small", { text: `${x.size_gb ?? "?"} GB` }), links.length ? h("div", { class: "links" }, links) : null,
+      licence, h("div", { class: "rowmsg", hidden: true })),
+    h("div", { class: "row" }, pill(label, kind), h("span", { class: "dlstate" }), action),
     h("div", { class: "meter", hidden: true }));
 }
 
-async function startFetch() {
+// The big button of the top band: download what is missing first, then Create.
+function onMainButton() {
+  const s = C.summary;
+  if (s && downloadable(s).length) return startFetch();
+  return startGenerate();
+}
+
+async function startFetch(files) {
   banner("");
-  try { await api("/api/models/download", {}); } catch (e) { return banner(e.message); }
+  try { await api("/api/models/download", files ? { files } : {}); } catch (e) { return banner(e.message); }
   clearInterval(C.fetchTimer);
   C.fetchTimer = setInterval(async () => {
     let job; try { job = await api("/api/models/progress"); } catch { return; }
@@ -384,6 +408,7 @@ async function startFetch() {
 function renderFetch(job) {
   const running = job.state === "running";
   if ($("dl")) $("dl").disabled = running;
+  for (const b of C.sheet.querySelectorAll(".rowdl")) b.disabled = running;
   if ($("dl-stop")) $("dl-stop").hidden = !running;
   for (const st of job.steps || []) {
     const row = C.sheet.querySelector(`[data-file="${CSS.escape(st.id)}"]`);
@@ -395,8 +420,14 @@ function renderFetch(job) {
       meter.replaceChildren(bar(f, { live: true, label: st.id }),
         h("div", { class: "stat", text: [st.total ? `${fmtBytes(st.done)} / ${fmtBytes(st.total)}` : "", st.speed ? fmtBytes(st.speed) + "/s" : "", fmtEta(st.eta_s)].filter(Boolean).join("  ·  ") }));
     } else meter.hidden = true;
-    row.querySelector(".dlstate").textContent = st.state === "done" ? "downloaded" : st.state === "error" ? "failed" : st.state === "pending" && running ? "waiting" : "";
+    row.querySelector(".dlstate").textContent = st.state === "done" ? "downloaded" : st.state === "error" ? (st.reason === "licence" ? "licence needed" : "failed") : st.state === "pending" && running ? "waiting" : "";
+    const msg = row.querySelector(".rowmsg");
+    msg.hidden = !(st.state === "error" && st.message);
+    msg.textContent = st.state === "error" ? st.message || "" : "";
+    const rb = row.querySelector(".rowdl");
+    if (rb && st.state === "error") rb.replaceChildren(icon("download"), "Retry");
   }
+  syncGenerate();
   if (!job.steps || !job.steps.length) {                       // the built-in downloader: one overall bar
     C.fetchNote.hidden = !running;
     C.fetchNote.replaceChildren(bar(job.total ? job.done / job.total : null, { live: true, label: "Download" }),
@@ -407,9 +438,14 @@ function renderFetch(job) {
 function syncGenerate() {
   if (!C.genBtn) return;
   const s = C.summary, running = C.gen && C.gen.state === "running";
-  const missing = s && s.models.some((x) => x.state !== "present");
-  C.genBtn.disabled = !s || missing || running || s.setting_problems.length > 0;
-  C.genBtn.title = !s ? "Choose a template first." : missing ? "Download the missing models first." : "";
+  const toGet = s ? downloadable(s) : [], blocked = s ? s.models.filter(needsLicence) : [];
+  const fetching = C.fetchJob && C.fetchJob.state === "running";
+  if (toGet.length) {
+    const gb = toGet.reduce((n, x) => n + (x.size || 0), 0) / 1024 ** 3;
+    C.genBtn.replaceChildren(icon("download"), `Download models (${gb.toFixed(gb < 10 ? 1 : 0)} GB)`);
+  } else C.genBtn.replaceChildren(icon("wand"), "Create");
+  C.genBtn.disabled = !s || running || fetching || s.setting_problems.length > 0 || (!toGet.length && blocked.length > 0);
+  C.genBtn.title = !s ? "Choose a template first." : !toGet.length && blocked.length ? "Accept the licence of " + blocked.map((x) => x.file).join(", ") + " first." : "";
   C.stopBtn.hidden = !running;
 }
 

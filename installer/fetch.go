@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -157,7 +158,11 @@ func (m ModelItem) dest(comfyModels, gguf string) string {
 
 // Fetch downloads the models a template exported with `models[]` needs, into the
 // folders of the reader's settings.json. The same engine as the install steps.
-func Fetch(ctx context.Context, l Layout, manifest, token string) error {
+// Fetch downloads the files of a template (only those named in `only`, when given). A file that
+// cannot be downloaded does not stop the others: each failure is reported (event file_failed,
+// reason "licence" for a gated model without a token or refused by Hugging Face) and the command
+// ends with an error naming them.
+func Fetch(ctx context.Context, l Layout, manifest, token string, only []string) error {
 	doc, err := os.ReadFile(manifest)
 	if err != nil {
 		return err
@@ -165,6 +170,22 @@ func Fetch(ctx context.Context, l Layout, manifest, token string) error {
 	items, err := ExpandItems(doc)
 	if err != nil {
 		return err
+	}
+	if len(only) > 0 {
+		want := map[string]bool{}
+		for _, f := range only {
+			want[f] = true
+		}
+		var kept []ModelItem
+		for _, it := range items {
+			if want[it.File] {
+				kept = append(kept, it)
+			}
+		}
+		if len(kept) == 0 {
+			return fmt.Errorf("none of the files asked for is in this template")
+		}
+		items = kept
 	}
 	var set struct {
 		ComfyModels string `json:"comfy_models_dir"`
@@ -199,21 +220,53 @@ func Fetch(ctx context.Context, l Layout, manifest, token string) error {
 		return fmt.Errorf("not enough free disk space: %.1f GB free, %s still to download", free, human(need))
 	}
 	ui.Say("%d files to download (%s)", len(todo), human(need))
+	var failed []string
 	for i, it := range todo {
-		if it.Gated && token == "" {
-			ui.Warn("%s is a gated model: accept its licence at %s and provide a Hugging Face token (HF_TOKEN).", it.File, it.licensePage())
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 		ui.Say("[%d/%d] %s", i+1, len(todo), it.File)
 		ui.StepStart(it.File, it.File, i+1, len(todo))
+		if it.Gated && token == "" {
+			fileFailed(it, "licence", fmt.Sprintf("%s needs its licence accepted at %s and a Hugging Face token (Settings).",
+				it.File, it.licensePage()))
+			failed = append(failed, it.File)
+			continue
+		}
 		err := Download(ctx, DownloadOpts{
 			URL: it.URL, Dest: it.dest(set.ComfyModels, set.GGUF), SHA256: it.SHA256, Size: it.Size,
 			Label: it.File, Headers: authHeaders(it, it.URL, token),
 		})
-		if err != nil {
-			return fmt.Errorf("%s: %w", it.File, err)
+		switch {
+		case err == nil:
+			ui.StepDone(it.File)
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case it.Gated && licenceRefused(err):
+			fileFailed(it, "licence", fmt.Sprintf("Hugging Face refused %s: accept its licence at %s with the account of your token.",
+				it.File, it.licensePage()))
+			failed = append(failed, it.File)
+		default:
+			fileFailed(it, "error", fmt.Sprintf("%s: %v", it.File, err))
+			failed = append(failed, it.File)
 		}
-		ui.StepDone(it.File)
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%d of %d files could not be downloaded: %s", len(failed), len(todo), strings.Join(failed, ", "))
 	}
 	ui.Say("Done.")
 	return nil
+}
+
+// fileFailed reports one file that was not downloaded, without stopping the others.
+func fileFailed(it ModelItem, reason, msg string) {
+	ui.Warn("%s", msg)
+	ui.Emit(map[string]any{"event": "file_failed", "id": it.File, "reason": reason, "message": msg, "page": it.licensePage()})
+}
+
+// licenceRefused: Hugging Face answers 401 or 403 to a gated file whose licence the token's account
+// has not accepted (or to a wrong token).
+func licenceRefused(err error) bool {
+	var h httpStatusError
+	return errors.As(err, &h) && (h.code == 401 || h.code == 403)
 }

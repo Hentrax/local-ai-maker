@@ -115,5 +115,7 @@ def install_argv(settings: _settings.Settings, ids: list[str], force: bool = Fal
     return argv + (["--force"] if force else [])
 
 
-def fetch_argv(settings: _settings.Settings, manifest: str) -> list[str]:
-    return installer_run.installer_argv(settings) + ["fetch", "--json", "--no-pause", "--manifest", manifest]
+def fetch_argv(settings: _settings.Settings, manifest: str, files: list[str] | None = None) -> list[str]:
+    """`installer fetch` for the template's models (`files`: only those)."""
+    argv = installer_run.installer_argv(settings) + ["fetch", "--json", "--no-pause", "--manifest", manifest]
+    return argv + (["--only", ",".join(files)] if files else [])

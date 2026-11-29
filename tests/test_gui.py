@@ -486,3 +486,24 @@ def test_a_step_without_progress_reports_how_long_it_has_been_quiet(monkeypatch)
     assert job.snapshot()["steps"][0]["quiet_s"] == 0
     now[0] += 30                                     # downloaded, now unpacking: the screen animates the bar
     assert job.snapshot()["steps"][0]["quiet_s"] == 30
+
+
+def test_without_a_token_the_gated_model_waits_for_its_licence_and_the_others_come(client, fake_installer, opened, monkeypatch):
+    monkeypatch.setattr(_settings, "get_hf_token", lambda: None)
+    sheet = client.get("/api/template").json()
+    rows = {m["file"]: m for m in sheet["models"]}
+    assert rows["gated.safetensors"]["needs_token"] is True and rows["unet.safetensors"]["needs_token"] is False
+    assert sheet["has_token"] is False
+    client.post("/api/models/download")
+    job = wait(client, "/api/models/progress")
+    steps = {s["id"]: s for s in job["steps"]}
+    assert steps["unet.safetensors"]["state"] == "done" and steps["m.gguf"]["state"] == "done"   # not stopped by it
+    assert steps["gated.safetensors"]["state"] == "error" and steps["gated.safetensors"]["reason"] == "licence"
+
+
+def test_one_model_can_be_downloaded_alone(client, fake_installer, opened, monkeypatch):
+    monkeypatch.setattr(_settings, "get_hf_token", lambda: "hf_x")
+    assert client.post("/api/models/download", json={"files": ["m.gguf"]}).json()["ok"]
+    job = wait(client, "/api/models/progress")
+    assert [s["id"] for s in job["steps"] if s["state"] == "done"] == ["m.gguf"]
+    assert client.post("/api/models/download", json={"files": ["nope.bin"]}).status_code == 400

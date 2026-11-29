@@ -424,7 +424,7 @@ func TestFetchSyntheticManifest(t *testing.T) {
 
 	l := Layout{Root: dir}
 	writeJSONAtomic(l.Settings(), map[string]string{"comfy_models_dir": filepath.Join(dir, "cm"), "gguf_dir": filepath.Join(dir, "gg")})
-	if err := Fetch(context.Background(), l, mp, ""); err != nil {
+	if err := Fetch(context.Background(), l, mp, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	for p, want := range map[string][]byte{
@@ -439,7 +439,7 @@ func TestFetchSyntheticManifest(t *testing.T) {
 		}
 	}
 	// second run: everything is already there
-	if err := Fetch(context.Background(), l, mp, ""); err != nil {
+	if err := Fetch(context.Background(), l, mp, "", nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -572,5 +572,60 @@ func TestStepsFollowTheOrderOfTheSetupScreen(t *testing.T) {
 	want := "python uv reader vcredist llamacpp comfyui comfyui-env ffmpeg"
 	if got := strings.Join(ids, " "); got != want {
 		t.Fatalf("order %q, want %q", got, want)
+	}
+}
+
+func TestFetchGoesOnPastAGatedFileAndCanTakeOneFile(t *testing.T) {
+	ui = &UI{out: devNull(), log: devNull()}
+	weights, gguf := []byte("weights-ok"), []byte("gguf-ok")
+	mux := http.NewServeMux()
+	mux.HandleFunc("/w.safetensors", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "w", time.Time{}, strings.NewReader(string(weights)))
+	})
+	mux.HandleFunc("/m.gguf", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "m", time.Time{}, strings.NewReader(string(gguf)))
+	})
+	mux.HandleFunc("/gated.bin", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(403) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	manifest := map[string]any{
+		"models": []any{
+			map[string]any{"role": "music", "file": "gated.bin", "comfy_folder": "checkpoints", "gated": true,
+				"hf_repo": "org/gated", "url": srv.URL + "/gated.bin", "sha256": sha256Hex([]byte("x")), "size": 1},
+			map[string]any{"role": "image", "file": "w.safetensors", "comfy_folder": "diffusion_models",
+				"url": srv.URL + "/w.safetensors", "sha256": sha256Hex(weights), "size": len(weights)},
+		},
+		"llm": map[string]any{"gguf": map[string]any{"role": "llm", "file": "m.gguf",
+			"url": srv.URL + "/m.gguf", "sha256": sha256Hex(gguf), "size": len(gguf)}},
+	}
+	dir := t.TempDir()
+	mp := filepath.Join(dir, "template.json")
+	data, _ := json.Marshal(manifest)
+	os.WriteFile(mp, data, 0o644)
+	l := Layout{Root: dir}
+	writeJSONAtomic(l.Settings(), map[string]string{"comfy_models_dir": filepath.Join(dir, "cm"), "gguf_dir": filepath.Join(dir, "gg")})
+
+	// one file only
+	if err := Fetch(context.Background(), l, mp, "", []string{"m.gguf"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cm", "diffusion_models", "w.safetensors")); err == nil {
+		t.Fatal("only the asked file is downloaded")
+	}
+	// everything: the gated file without a token is reported, the others still come
+	err := Fetch(context.Background(), l, mp, "", nil)
+	if err == nil || !strings.Contains(err.Error(), "gated.bin") {
+		t.Fatalf("the gated file must be named in the error: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cm", "diffusion_models", "w.safetensors")); err != nil {
+		t.Fatal("a gated file does not stop the others")
+	}
+	// with a token but a refused licence (403): reported the same way
+	err = Fetch(context.Background(), l, mp, "tok", nil)
+	if err == nil || !strings.Contains(err.Error(), "gated.bin") {
+		t.Fatalf("refused licence: %v", err)
+	}
+	if !licenceRefused(httpStatusError{403}) || licenceRefused(httpStatusError{404}) {
+		t.Fatal("401/403 mean the licence")
 	}
 }

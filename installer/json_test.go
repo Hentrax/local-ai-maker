@@ -174,7 +174,7 @@ func TestJSONFetchEmitsOneStepPerFile(t *testing.T) {
 	os.WriteFile(mp, manifest, 0o644)
 	l := Layout{Root: dir}
 	writeJSONAtomic(l.Settings(), map[string]string{"comfy_models_dir": filepath.Join(dir, "cm"), "gguf_dir": filepath.Join(dir, "gg")})
-	if err := Fetch(context.Background(), l, mp, ""); err != nil {
+	if err := Fetch(context.Background(), l, mp, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	got := strings.Join(kinds(events(t, buf)), ",")
@@ -184,7 +184,7 @@ func TestJSONFetchEmitsOneStepPerFile(t *testing.T) {
 		}
 	}
 	buf.Reset()
-	if err := Fetch(context.Background(), l, mp, ""); err != nil {
+	if err := Fetch(context.Background(), l, mp, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if s := strings.Join(kinds(events(t, buf)), ","); !strings.Contains(s, "step_skipped:a.bin") || !strings.Contains(s, "step_skipped:b.bin") {

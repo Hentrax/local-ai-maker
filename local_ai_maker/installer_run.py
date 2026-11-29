@@ -102,9 +102,13 @@ class Job:
                 step.update(state="skipped", eta_s=0, speed=0.0)
                 if step["size"]:
                     step["done"] = step["total"] = step["size"]
+            elif kind == "file_failed":            # one model file not downloaded; the others go on
+                step = self._step(ev.get("id", ""))
+                step.update(state="error", eta_s=0, speed=0.0, reason=str(ev.get("reason", "error")),
+                            message=redact(str(ev.get("message", ""))), page=str(ev.get("page", "")))
             elif kind == "error":
                 step = self.steps.get(ev.get("id") or self.current)
-                if step:
+                if step and step["state"] == "running":     # a finished step keeps its own outcome
                     step["state"] = "error"
                 self.error = {"message": redact(str(ev.get("message", "The installer failed."))),
                               "hint": redact(str(ev.get("hint", ""))), "id": ev.get("id") or self.current}

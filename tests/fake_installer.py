@@ -95,13 +95,25 @@ elif cmd == "fetch":
     gguf = (manifest.get("llm") or {}).get("gguf")
     if gguf:
         names.append(gguf["file"])
+    if "--only" in args:
+        names = [n for n in names if n in args[args.index("--only") + 1].split(",")]
     emit(event="log", level="INFO", message="token present: %s" % bool(os.environ.get("HF_TOKEN")))
+    gated = {m["file"] for m in manifest.get("models", []) if m.get("gated")}
+    failed = []
     for n, name in enumerate(names, 1):
         emit(event="step_start", id=name, title=name, index=n, total=len(names))
+        if name in gated and not os.environ.get("HF_TOKEN"):
+            emit(event="file_failed", id=name, reason="licence", message=name + " needs its licence accepted",
+                 page="https://huggingface.co/org/gated")
+            failed.append(name)
+            continue
         for done in (0, 5, 10):
             emit(event="progress", id=name, label=name, done=done, total=10, speed=5.0)
             pause(0.02)
         emit(event="step_done", id=name)
+    if failed:
+        emit(event="error", message="%d files could not be downloaded: %s" % (len(failed), ", ".join(failed)))
+        sys.exit(1)
     emit(event="done")
 else:
     emit(event="error", message="unknown command")

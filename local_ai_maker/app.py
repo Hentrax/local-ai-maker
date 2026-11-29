@@ -65,12 +65,15 @@ def build_summary(doc: dict, settings: _settings.Settings, verify: bool = False)
     """Everything the template sheet shows. `verify` also hashes present files."""
     requires = doc.get("requires") or {}
     items = models.expand_items(doc)
+    token = _settings.get_hf_token()
     rows = []
     for it in items:
         dest = models.destination(settings, it) if (settings.comfy_models_dir or it.is_llm) else None
         state = models.check_state(it, dest, verify) if dest else "absent"
         rows.append({"role": it.role, "file": it.file, "size_gb": _gib(it.size), "size": it.size or 0,
                      "state": state, "gated": it.gated, "license_url": it.license_page,
+                     # a gated model cannot be downloaded without a Hugging Face token
+                     "needs_token": bool(it.gated and not token),
                      "hf_url": f"https://huggingface.co/{it.hf_repo}" if it.hf_repo else None,
                      "dest": str(dest) if dest else ""})
     problems, info = hardware.check(requires.get("hardware") or {}, settings.comfy_models_dir)
@@ -82,6 +85,7 @@ def build_summary(doc: dict, settings: _settings.Settings, verify: bool = False)
         "missing_gb": _gib(sum(i.size or 0 for i, r in zip(items, rows) if r["state"] != "present")),
         "stack": [asdict(s) for s in stack.check(requires.get("stack") or {}, settings)],
         "setting_problems": settings.problems(),
+        "has_token": bool(token),
     }
 
 
@@ -292,8 +296,9 @@ def create_app(state: State | None = None) -> FastAPI:
                 "current": old["current"], "elapsed_s": 0}
 
     @app.post("/api/models/download")
-    def download():
+    def download(body: dict = Body(default={})):
         need_template()
+        files = [str(f) for f in ((body or {}).get("files") or [])]
         settings = _settings.load()
         bad = [p for p in settings.problems() if "models folder" in p or "GGUF" in p]
         if bad:
@@ -302,12 +307,16 @@ def create_app(state: State | None = None) -> FastAPI:
             return {"ok": True, "already": True}
         token = _settings.get_hf_token()
         items = models.expand_items(state.doc)
+        if files:
+            items = [it for it in items if it.file in files]
+            if not items:
+                raise HTTPException(400, {"message": "This file is not in the template.", "action": ""})
         dests = [models.destination(settings, it) for it in items]
         todo = [(it, d) for it, d in zip(items, dests) if models.check_state(it, d, False) != "present"]
         try:
             if settings.own_engines:
                 raise installer_run.InstallerMissing("own engines")
-            argv = setup.fetch_argv(settings, state.path)
+            argv = setup.fetch_argv(settings, state.path, files)
         except installer_run.InstallerMissing:
             argv = None
         if argv:

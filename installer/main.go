@@ -210,7 +210,7 @@ func dispatch(ctx context.Context, cmd string, l Layout, stackFile, readerSrc, m
 		if manifest == "" {
 			return fmt.Errorf("fetch needs --manifest <template.json>")
 		}
-		return Fetch(ctx, l, manifest, os.Getenv("HF_TOKEN"))
+		return Fetch(ctx, l, manifest, os.Getenv("HF_TOKEN"), opt.Only)
 	case "rollback":
 		return Rollback(l)
 	case "status":

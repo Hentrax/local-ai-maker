@@ -114,6 +114,9 @@ input[type=text], input[type=password], input[type=number] { font: inherit; widt
 .file .meter { grid-column: 1 / 3; display: grid; gap: 6px; }
 .file .fn { font-weight: 600; word-break: break-all; }
 .file small { color: var(--muted); }
+.file .licence { margin-top: 6px; display: grid; gap: 6px; font-size: 13px; }
+.file .rowmsg { margin-top: 6px; font-size: 13px; color: var(--bad, #c92a2a); }
+button.small { padding: 4px 10px; font-size: 13px; }
 details.log { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
 details.log summary { cursor: pointer; padding: 10px 14px; font-weight: 600; color: var(--muted); }
 details.log pre { margin: 0; padding: 0 14px 14px; text-align: left; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
