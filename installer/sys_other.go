@@ -80,3 +80,5 @@ func attachParentConsole() {}
 func vcRuntimeOK(minMinor int) error { return nil }
 
 func runElevated(file, params string) (uint32, error) { return 0, nil }
+
+func lowPriority() {}

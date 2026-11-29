@@ -88,7 +88,7 @@ class Job:
                 self.log.append(redact(str(ev.get("message", ""))))
             elif kind == "step_start":
                 step = self._step(ev.get("id", ""), ev.get("title"))
-                step.update(state="running", done=0, speed=0.0, eta_s=None, _base=0, _label="")
+                step.update(state="running", done=0, speed=0.0, eta_s=None, _base=0, _label="", _moved=time.time())
                 self.current = step["id"]
             elif kind == "progress":
                 self._progress(ev)
@@ -124,6 +124,7 @@ class Job:
 
     def _progress(self, ev: dict) -> None:
         step = self._step(ev.get("id") or self.current or "?")
+        step["_moved"] = time.time()
         label, done, total = str(ev.get("label", "")), int(ev.get("done") or 0), int(ev.get("total") or 0)
         if step["_label"] and label != step["_label"]:
             step["_base"] += step["_last_total"]  # the previous file of this step is finished
@@ -141,7 +142,11 @@ class Job:
     # --- what the pages read ---
     def snapshot(self) -> dict:
         with self.lock:
-            steps = [{k: v for k, v in self.steps[i].items() if not k.startswith("_")} for i in self.order]
+            now = time.time()
+            steps = [{**{k: v for k, v in self.steps[i].items() if not k.startswith("_")},
+                      # seconds without a byte of progress: a running step that stays quiet is unpacking
+                      "quiet_s": now - self.steps[i]["_moved"] if self.steps[i].get("_moved") else 0}
+                     for i in self.order]
             total = sum(s["size"] or s["total"] for s in steps if s["state"] != "skipped")
             done = sum((s["size"] or s["total"]) if s["state"] == "done" else s["done"]
                        for s in steps if s["state"] != "skipped")

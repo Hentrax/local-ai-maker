@@ -180,6 +180,8 @@ function lineState(c) {
   const total = c.steps.reduce((n, s) => n + s.size, 0);
   const done = c.steps.reduce((n, s, i) => n + (jobs[i] ? (jobs[i].state === "done" || jobs[i].state === "skipped" ? s.size : jobs[i].done) : 0), 0);
   const running = known.find((s) => s.state === "running");
+  // Downloaded, now unpacking and installing (no byte progress): an animated bar, not a full one that looks stuck.
+  if (running && running.quiet_s > 4) return { kind: "running", fraction: null, unpacking: true };
   if (running) return { kind: "running", fraction: total ? done / total : null, done, total, speed: running.speed, eta: running.eta_s };
   return { kind: S.job && S.job.state === "running" ? "waiting" : "todo" };
 }
@@ -193,7 +195,7 @@ function lineView(c) {
     h("div", { class: "ic" }, icon(st.kind === "done" ? "check" : COMP_ICON[c.id] || "tool")),
     h("div", { class: "grow" }, h("div", { class: "name", text: c.name }),
       st.kind === "running" ? h("div", { class: "meter" }, bar(st.fraction, { live: true, label: c.name }),
-        h("div", { class: "stat", text: [st.total ? `${fmtBytes(st.done)} / ${fmtBytes(st.total)}` : "", st.speed ? fmtBytes(st.speed) + "/s" : "", fmtEta(st.eta)].filter(Boolean).join("  ·  ") }))
+        h("div", { class: "stat", text: st.unpacking ? "Unpacking and installing, this can take a few minutes..." : [st.total ? `${fmtBytes(st.done)} / ${fmtBytes(st.total)}` : "", st.speed ? fmtBytes(st.speed) + "/s" : "", fmtEta(st.eta)].filter(Boolean).join("  ·  ") }))
         : h("div", { class: "faint", text: small })),
     badge);
 }

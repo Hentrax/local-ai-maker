@@ -160,6 +160,7 @@ func Install(ctx context.Context, l Layout, s *Stack, opt Options) error {
 			return err
 		}
 	}
+	lowPriority() // unpacking thousands of files must not freeze the computer or the application
 	if err := os.MkdirAll(l.StackDir(s.Stack), 0o755); err != nil {
 		return err
 	}

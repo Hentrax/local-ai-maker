@@ -474,3 +474,15 @@ def test_test_mode_lets_a_blocked_machine_install_with_force(client, fake_instal
     status = client.get("/api/setup/status").json()
     assert status["blocked"] is True and status["test_mode"] is True       # the screen still says what fails
     assert client.post("/api/setup/install", json={}).status_code == 200
+
+
+def test_a_step_without_progress_reports_how_long_it_has_been_quiet(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(installer_run.time, "time", lambda: now[0])
+    job = installer_run.Job()
+    job.reset([{"id": "comfyui-env", "title": "ComfyUI environment", "size": 4000}])
+    job.apply({"event": "step_start", "id": "comfyui-env", "title": "ComfyUI environment"})
+    job.apply({"event": "progress", "id": "comfyui-env", "label": "torch", "done": 4000, "total": 4000, "speed": 100})
+    assert job.snapshot()["steps"][0]["quiet_s"] == 0
+    now[0] += 30                                     # downloaded, now unpacking: the screen animates the bar
+    assert job.snapshot()["steps"][0]["quiet_s"] == 30

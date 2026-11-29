@@ -203,3 +203,13 @@ func runElevated(file, params string) (uint32, error) {
 	procExitCode.Call(info.Process, uintptr(unsafe.Pointer(&code)))
 	return code, nil
 }
+
+// lowPriority puts the installer below normal priority: the processes it starts (uv, the Visual
+// C++ installer) inherit it, and its own disk work (unpacking) gets background I/O priority, so
+// Windows and the application stay responsive while thousands of files are written.
+func lowPriority() {
+	set := kernel32.NewProc("SetPriorityClass")
+	self, _ := syscall.GetCurrentProcess()
+	set.Call(uintptr(self), 0x00004000) // BELOW_NORMAL_PRIORITY_CLASS: inherited by child processes
+	set.Call(uintptr(self), 0x00100000) // PROCESS_MODE_BACKGROUND_BEGIN: low disk and memory priority
+}
