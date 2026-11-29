@@ -84,7 +84,7 @@ func run(args []string) int {
 	force := fs.Bool("force", false, "ignore the hardware checks")
 	keep := fs.Bool("keep-cache", false, "keep downloaded archives")
 	noShortcut := fs.Bool("no-shortcut", false, "do not create the Start menu shortcut")
-	only := fs.String("only", "", "comma-separated step ids to run (development: python,uv,reader,vcredist,comfyui,comfyui-env,llamacpp,ffmpeg)")
+	only := fs.String("only", "", "comma-separated step ids to run (development: python,uv,reader,vcredist,llamacpp,comfyui,comfyui-env,ffmpeg)")
 	asJSON := fs.Bool("json", false, "machine mode: one JSON event per line on stdout")
 	noLaunch := fs.Bool("no-launch", false, "bootstrap: do not start the application")
 	manifest := fs.String("manifest", "", "template JSON listing the models (fetch)")

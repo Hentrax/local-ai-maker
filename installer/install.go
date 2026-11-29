@@ -156,6 +156,25 @@ func (in *Installer) Steps() []Step {
 			},
 		},
 		{
+			ID: "llamacpp", Title: "llama.cpp " + s.LlamaCpp.Build + " (CUDA)", Key: s.LlamaCpp.SHA256 + s.LlamaCpp.Cudart.SHA256,
+			Verify: fileExists(p.LlamaServer()),
+			Run: func(ctx context.Context) error {
+				a, err := in.fetch(ctx, s.LlamaCpp.File, "llama.cpp")
+				if err != nil {
+					return err
+				}
+				c, err := in.fetch(ctx, s.LlamaCpp.Cudart, "CUDA runtime")
+				if err != nil {
+					return err
+				}
+				ui.Say("      unpacking")
+				if err := extractAtomic(a, p.LlamaDir()); err != nil {
+					return err
+				}
+				return extractArchive(c, p.LlamaDir())
+			},
+		},
+		{
 			ID: "comfyui", Title: "ComfyUI " + short(s.ComfyUI.Commit) + " (" + s.ComfyUI.Date + ")", Key: s.ComfyUI.SHA256,
 			Verify: fileExists(filepath.Join(p.ComfyDir(), "main.py")),
 			Run: func(ctx context.Context) error {
@@ -176,25 +195,6 @@ func (in *Installer) Steps() []Step {
 			Verify: verifyOutput(p.ComfyPython(), s.ComfyUI.Torch.Version,
 				"-c", "import torch; print(torch.__version__)"),
 			Run: in.comfyEnv,
-		},
-		{
-			ID: "llamacpp", Title: "llama.cpp " + s.LlamaCpp.Build + " (CUDA)", Key: s.LlamaCpp.SHA256 + s.LlamaCpp.Cudart.SHA256,
-			Verify: fileExists(p.LlamaServer()),
-			Run: func(ctx context.Context) error {
-				a, err := in.fetch(ctx, s.LlamaCpp.File, "llama.cpp")
-				if err != nil {
-					return err
-				}
-				c, err := in.fetch(ctx, s.LlamaCpp.Cudart, "CUDA runtime")
-				if err != nil {
-					return err
-				}
-				ui.Say("      unpacking")
-				if err := extractAtomic(a, p.LlamaDir()); err != nil {
-					return err
-				}
-				return extractArchive(c, p.LlamaDir())
-			},
 		},
 		{
 			ID: "ffmpeg", Title: "ffmpeg " + s.FFmpeg.Version, Key: s.FFmpeg.SHA256,

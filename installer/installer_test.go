@@ -558,3 +558,19 @@ func TestSystemStepIsDoneWhenVerifiedAlone(t *testing.T) {
 		t.Fatal("recorded and verified")
 	}
 }
+
+func TestStepsFollowTheOrderOfTheSetupScreen(t *testing.T) {
+	s, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, st := range newInstaller(Layout{Root: t.TempDir()}, s, Options{}).Steps() {
+		ids = append(ids, st.ID)
+	}
+	// the setup screen lists Windows libraries, Text, Images/video/music, Editing: install in that order
+	want := "python uv reader vcredist llamacpp comfyui comfyui-env ffmpeg"
+	if got := strings.Join(ids, " "); got != want {
+		t.Fatalf("order %q, want %q", got, want)
+	}
+}
