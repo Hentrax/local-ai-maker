@@ -111,7 +111,8 @@ def _error(kind, text):
     ("torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB", "vram"),
     ("Allocation on device 0 would exceed allowed memory. (out of memory)", "vram"),
     ("RuntimeError: [enforce fail at alloc_cpu.cpp] DefaultCPUAllocator: not enough memory", "ram"),
-    ("OSError: The paging file is too small for this operation to complete. (os error 1455)", "ram"),
+    ("OSError: The paging file is too small for this operation to complete. (os error 1455)", "pagefile"),
+    ("OSError: Le fichier de pagination est insuffisant pour terminer cette opération. (os error 1455)", "pagefile"),
     ("MemoryError", "ram"),
     ("ValueError: Value not in list: ckpt_name", None),
 ])

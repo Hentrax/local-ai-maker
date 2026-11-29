@@ -28,19 +28,27 @@ PLAIN = {
              "video, other AI tools) and try again."),
     "crash": ("ComfyUI stopped suddenly. The most common cause is the computer running out of memory "
               "(RAM) while loading the models: close other programs and try again."),
+    # Windows error 1455: RAM + paging file (the "virtual memory") is used up, whatever the RAM.
+    "pagefile": ("Windows ran out of virtual memory (the RAM plus the paging file) while loading the models. "
+                 "Let Windows manage the paging file, or set it to at least 64 GB: search Windows for "
+                 "\"Adjust the appearance and performance of Windows\", tab Advanced, Virtual memory, Change. "
+                 "Then try again."),
 }
 
 _VRAM_SIGNS = ("cuda out of memory", "cuda error: out of memory", "allocation on device",
                "torch.outofmemoryerror", "cudaerrormemoryallocation")
-_RAM_SIGNS = ("defaultcpuallocator", "paging file is too small", "os error 1455", "unable to allocate",
-              "memoryerror", "not enough memory", "bad_alloc")
+# The text of error 1455 is in the language of Windows: the code is the reliable part.
+_PAGEFILE_SIGNS = ("os error 1455", "error 1455", "winerror 1455", "paging file")
+_RAM_SIGNS = ("defaultcpuallocator", "unable to allocate", "memoryerror", "not enough memory", "bad_alloc")
 
 
 def memory_problem(text: str) -> str | None:
-    """`"vram"`, `"ram"` or None, read from a ComfyUI error message or the end of its output."""
+    """`"vram"`, `"pagefile"`, `"ram"` or None, read from a ComfyUI error message or the end of its output."""
     t = (text or "").lower()
     if any(s in t for s in _VRAM_SIGNS):      # before RAM: "OutOfMemoryError" contains "memoryerror"
         return "vram"
+    if any(s in t for s in _PAGEFILE_SIGNS):
+        return "pagefile"
     if any(s in t for s in _RAM_SIGNS):
         return "ram"
     return None
