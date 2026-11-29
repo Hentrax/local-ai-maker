@@ -263,7 +263,7 @@ class _Run:
         if stopped or self.stop.is_set():
             raise Cancelled()
         if not parsed:
-            raise RuntimeError("The model did not produce a valid publication (see the journal).")
+            raise RuntimeError("The model did not produce a valid publication (see the Log).")
         field = "caption" if self.content_type == "carousel" else "story"
         if (parsed.get(field) or "").strip().lower() in ("useless", "published"):
             raise RuntimeError("The model declined to write this publication.")

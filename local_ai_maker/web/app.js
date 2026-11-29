@@ -95,7 +95,7 @@ document.addEventListener("click", (e) => {
 });
 
 // ---------- navigation ----------
-const NAV = { create: ["wand", "Create"], gallery: ["image", "Gallery"], settings: ["gear", "Settings"], log: ["list", "Journal"] };
+const NAV = { create: ["wand", "Create"], gallery: ["image", "Gallery"], settings: ["gear", "Settings"], log: ["list", "Log"] };
 let current = "create";
 let setupNeeded = false;
 for (const b of document.querySelectorAll("#nav button")) {
@@ -588,7 +588,7 @@ async function saveSettings(info) {
 // ================= JOURNAL =================
 async function loadLog() {
   const v = $("view-log");
-  if (!$("log")) v.replaceChildren(h("div", { class: "head" }, h("h1", { id: "h-log", text: "Journal" }), h("p", { text: "What Local AI Maker did, in plain words. Secrets are never written here." })), h("pre", { id: "log" }));
+  if (!$("log")) v.replaceChildren(h("div", { class: "head" }, h("h1", { id: "h-log", text: "Log" }), h("p", { text: "What Local AI Maker did, in plain words. Secrets are never written here." })), h("pre", { id: "log" }));
   try { $("log").textContent = (await api("/api/log")).lines.join("\n"); } catch (e) { banner(e.message); }
 }
 setInterval(() => { if (!$("view-log").hidden) loadLog(); }, 2000);
