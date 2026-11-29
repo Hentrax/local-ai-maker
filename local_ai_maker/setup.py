@@ -48,13 +48,19 @@ def _driver_ok(have: str, want: str) -> bool:
 
 
 def verdict(machine: dict) -> dict:
+    """`ok`, `warn` (outside the tested configuration, the install goes on) or `blocked`."""
     problems = machine.get("problems") or []
-    if not problems:
-        return {"level": "ok", "title": "Your computer is ready.",
-                "detail": "Everything the engines need is there.", "problems": []}
-    return {"level": "blocked", "title": "This computer cannot run Local AI Maker yet.",
-            "detail": "The installation stops here. Fix the points below, then check again.",
-            "problems": problems}
+    warnings = machine.get("warnings") or []
+    if problems:
+        return {"level": "blocked", "title": "This computer cannot run Local AI Maker yet.",
+                "detail": "The installation stops here. Fix the points below, then check again.",
+                "problems": problems, "warnings": warnings}
+    if warnings:
+        return {"level": "warn", "title": "Your computer can run Local AI Maker.",
+                "detail": "It is outside the tested configuration (Nvidia RTX 40 or 50 series).",
+                "problems": [], "warnings": warnings}
+    return {"level": "ok", "title": "Your computer is ready.",
+            "detail": "Everything the engines need is there.", "problems": [], "warnings": []}
 
 
 def build(status: dict | None, settings: _settings.Settings, error: str = "") -> dict:
@@ -84,7 +90,7 @@ def build(status: dict | None, settings: _settings.Settings, error: str = "") ->
     todo = [c for c in comps if c["state"] == "todo"]
     v = verdict(machine)
     return {**base, "components": comps, "needs_setup": bool(todo), "machine": {"rows": hardware_rows(machine)},
-            "verdict": v, "blocked": v["level"] != "ok",
+            "verdict": v, "blocked": v["level"] == "blocked",
             "total_bytes": sum(s["size"] for c in todo for s in c["steps"] if s["state"] == "todo"),
             "stack": status.get("stack"), "installed": status.get("installed", False)}
 

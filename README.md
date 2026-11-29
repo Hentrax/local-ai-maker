@@ -40,8 +40,8 @@ Machine mode: `installer.exe install|fetch|status --json` prints one JSON event 
 (`step_start`, `progress`, `log`, `step_done`, `step_skipped`, `error`, `done`; `status` prints one `status` object).
 This is what the application reads.
 
-The installer checks your machine first (Nvidia GPU with 12 GB VRAM or more, a driver recent enough for
-CUDA 13, 32 GB RAM, 200 GB free disk) and stops with a readable message if it is not enough (`--force` is for development only; the application never uses it).
+The installer checks your machine first (Nvidia RTX 30 series or newer with 12 GB VRAM or more, a driver recent enough for
+CUDA 13, 32 GB RAM, 200 GB free disk; an RTX 30 card gets a warning, see Requirements) and stops with a readable message if it is not enough (`--force` is for development only; the application never uses it).
 
 **What it installs, and where.** Everything goes under `%LOCALAPPDATA%\local-ai-maker\`, nothing system-wide
 and no administrator rights: a private Python 3.11 and `uv`, the reader in its own environment, ComfyUI at a
@@ -73,8 +73,12 @@ removes the old one.
 
 ## Requirements
 
-- Windows 11 (no Python needed: the installer brings its own)
-- Nvidia GPU with **12 GB VRAM** or more, **32 GB RAM** and **200 GB** of free disk space
+**Recommended (tested):** Windows 11, an Nvidia **RTX 40 or 50 series** card with **12 GB VRAM** or more,
+**32 GB RAM** and **200 GB** of free disk space. No Python needed: the installer brings its own.
+
+- **RTX 30 series:** installs with a warning. Not tested; without fp8 acceleration the video takes noticeably longer.
+- **Not supported:** RTX 20 series and older, AMD, Intel and Apple GPUs. The engines are built for CUDA
+  (PyTorch CUDA, sage attention, llama.cpp CUDA, fp8 weights), so the installer stops on these machines.
 
 ## Licences
 

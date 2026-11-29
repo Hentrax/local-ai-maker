@@ -17,6 +17,9 @@ func checkMachine(ctx context.Context, l Layout, s *Stack, force bool) error {
 		ui.Say("GPU: %s, %.1f GB VRAM, driver %s", g.Name, float64(g.VRAMMB)/1024, g.Driver)
 	}
 	ui.Say("RAM: %.0f GB, free disk: %.0f GB", m.RAMGB, m.FreeGB)
+	for _, w := range s.Warnings(m) {
+		ui.Warn("%s", w)
+	}
 	problems := s.Problems(m)
 	if len(problems) == 0 {
 		return nil
@@ -286,6 +289,7 @@ type MachineJSON struct {
 	RAMGB    float64   `json:"ram_gb"`
 	FreeGB   float64   `json:"free_gb"`
 	Problems []string  `json:"problems"`
+	Warnings []string  `json:"warnings"`
 	Need     struct {
 		VRAMGB int    `json:"vram_gb"`
 		RAMGB  int    `json:"ram_gb"`
@@ -295,9 +299,10 @@ type MachineJSON struct {
 }
 
 type GPUJSON struct {
-	Name   string  `json:"name"`
-	VRAMGB float64 `json:"vram_gb"`
-	Driver string  `json:"driver"`
+	Name    string  `json:"name"`
+	VRAMGB  float64 `json:"vram_gb"`
+	Driver  string  `json:"driver"`
+	Compute string  `json:"compute"`
 }
 
 type Component struct {
@@ -326,10 +331,11 @@ func BuildStatus(ctx context.Context, l Layout) (*StatusJSON, error) {
 	out := &StatusJSON{Event: "status", Root: l.Root, Stack: s.Stack, Installed: installed}
 	out.Machine.GPUs = []GPUJSON{}
 	for _, g := range m.GPUs {
-		out.Machine.GPUs = append(out.Machine.GPUs, GPUJSON{g.Name, float64(g.VRAMMB) / 1024, g.Driver})
+		out.Machine.GPUs = append(out.Machine.GPUs, GPUJSON{g.Name, float64(g.VRAMMB) / 1024, g.Driver, g.Compute})
 	}
 	out.Machine.RAMGB, out.Machine.FreeGB = m.RAMGB, m.FreeGB
 	out.Machine.Problems = append([]string{}, s.Problems(m)...)
+	out.Machine.Warnings = append([]string{}, s.Warnings(m)...)
 	out.Machine.Need.VRAMGB, out.Machine.Need.RAMGB = s.MinVRAMGB, s.MinRAMGB
 	out.Machine.Need.DiskGB, out.Machine.Need.Driver = s.MinDiskGB, s.MinDriver
 	in := newInstaller(l, s, Options{})

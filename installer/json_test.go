@@ -256,7 +256,7 @@ func TestTheMachineNeeds200GBFree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gpu := []GPU{{"RTX 4090", 24564, "581.15"}}
+	gpu := []GPU{{"RTX 4090", 24564, "581.15", "8.9"}}
 	if p := s.Problems(Machine{GPUs: gpu, RAMGB: 64, FreeGB: 199}); len(p) != 1 || !strings.Contains(p[0], "200 GB") {
 		t.Fatalf("199 GB free must be refused with the 200 GB figure: %v", p)
 	}

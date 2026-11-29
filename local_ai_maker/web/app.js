@@ -147,18 +147,23 @@ function showCheckScreen() {
   clearTimeout(S.advance);
   S.screen = "check";
   const d = S.data, rows = (d.machine && d.machine.rows) || [], ok = !d.blocked;
+  const warnings = (d.verdict && d.verdict.warnings) || [];
   const list = h("div", { class: "checks" }, rows.map((r) => h("div", { class: "check-row " + (r.ok ? "ok" : "bad") },
     icon(r.ok ? "check" : "x"), h("div", { class: "grow" }, h("strong", { text: r.label }), h("div", { class: "muted", text: `${r.found}  ·  needs ${r.need}` })))));
   $("view-setup").replaceChildren(
     h("div", { class: "stage" },
       h("div", { class: "hero " + (ok ? "ok" : "bad") }, icon(ok ? "check" : "alert")),
       h("h1", { id: "h-setup", text: ok ? "Your computer is ready" : "This computer can't run Local AI Maker yet" }),
-      h("p", { class: "muted", text: ok ? "It meets every minimum requirement. Setting up the engines next." : "The installation stops here. Fix the points marked below, then check again." }),
+      h("p", { class: "muted", text: !ok ? "The installation stops here. Fix the points marked below, then check again."
+        : warnings.length ? "It meets the minimum requirements, but it is not the tested configuration (Nvidia RTX 40 or 50 series)."
+        : "It meets every minimum requirement. Setting up the engines next." }),
+      ok && warnings.length ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", null, warnings.map((w) => h("div", { text: w })))) : null,
       ok ? null : h("div", { class: "notice bad", role: "alert" }, icon("alert"), h("div", null, d.verdict.problems.map((p) => h("div", { text: p })))),
       list,
+      ok && warnings.length ? h("div", { class: "row center" }, btn("Continue", { class: "primary", onclick: showInstallScreen }, "check")) : null,
       ok ? null : h("div", { class: "row center" }, btn("Check again", { class: "primary", onclick: async () => { S.data = await api("/api/setup/status?refresh=true"); showCheckScreen(); } }, "check")),
       ok ? null : h("p", { class: "muted" }, "Already have ComfyUI and llama.cpp? ", btn("Use my own installation", { class: "link", onclick: useOwn }))));
-  if (ok) S.advance = setTimeout(showInstallScreen, 2200);
+  if (ok && !warnings.length) S.advance = setTimeout(showInstallScreen, 2200);   // a warning waits to be read
 }
 
 // ---- screen 2: the engines ----

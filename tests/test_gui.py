@@ -451,3 +451,10 @@ def test_the_page_is_served(client):
     r = client.get("/")
     assert r.status_code == 200 and "Local AI Maker" in r.text
     assert client.get("/static/app.js").status_code == 200 and client.get("/static/style.css").status_code == 200
+
+
+def test_a_warning_lets_the_install_go_on(client, fake_installer, monkeypatch):
+    monkeypatch.setenv("FAKE_WARNINGS", "1")
+    status = client.get("/api/setup/status").json()
+    assert status["blocked"] is False and status["verdict"]["level"] == "warn"
+    assert "not tested" in status["verdict"]["warnings"][0] and status["verdict"]["problems"] == []

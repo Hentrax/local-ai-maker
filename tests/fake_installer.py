@@ -55,6 +55,7 @@ if cmd == "status":
     emit(event="status", root="C:/fake", stack=1, installed=True,
          machine={"gpus": [{"name": "Fake GPU", "vram_gb": 8.0 if problems else 16.0, "driver": "581.15"}],
                   "ram_gb": 32.0, "free_gb": 500.0, "problems": problems,
+                  "warnings": ["Fake GPU (RTX 30 series or similar) is not tested."] if os.environ.get("FAKE_WARNINGS") else [],
                   "need": {"vram_gb": 12, "ram_gb": 32, "disk_gb": 200, "driver": "580.0"}},
          components=[{"id": i, "title": t, "version": v, "size": z, "state": st} for i, t, v, z, st in comps])
 elif cmd == "install":

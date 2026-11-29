@@ -160,26 +160,26 @@ func TestProblems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ok := Machine{GPUs: []GPU{{"RTX 4090", 24564, "581.15"}}, RAMGB: 64, FreeGB: 200}
+	ok := Machine{GPUs: []GPU{{"RTX 4090", 24564, "581.15", "8.9"}}, RAMGB: 64, FreeGB: 200}
 	if p := s.Problems(ok); len(p) != 0 {
 		t.Fatalf("a good machine has no problem: %v", p)
 	}
 	if p := s.Problems(Machine{RAMGB: 64, FreeGB: 200}); len(p) != 1 || !strings.Contains(p[0], "No Nvidia GPU") {
 		t.Fatalf("no GPU: %v", p)
 	}
-	small := Machine{GPUs: []GPU{{"RTX 3060", 8192, "581.15"}}, RAMGB: 16, FreeGB: 5}
+	small := Machine{GPUs: []GPU{{"RTX 3060", 8192, "581.15", "8.9"}}, RAMGB: 16, FreeGB: 5}
 	p := strings.Join(s.Problems(small), "|")
 	for _, want := range []string{"Not enough VRAM", "Not enough RAM", "Not enough free disk"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("missing %q in %s", want, p)
 		}
 	}
-	old := Machine{GPUs: []GPU{{"RTX 4090", 24564, "552.00"}}, RAMGB: 64, FreeGB: 200}
+	old := Machine{GPUs: []GPU{{"RTX 4090", 24564, "552.00", "8.9"}}, RAMGB: 64, FreeGB: 200}
 	if p := s.Problems(old); len(p) != 1 || !strings.Contains(p[0], "driver") {
 		t.Fatalf("old driver: %v", p)
 	}
 	// a 12 GB card (12 288 MiB reported as 12282) passes
-	twelve := Machine{GPUs: []GPU{{"RTX 3060", 12282, "581.15"}}, RAMGB: 32, FreeGB: 200}
+	twelve := Machine{GPUs: []GPU{{"RTX 3060", 12282, "581.15", "8.9"}}, RAMGB: 32, FreeGB: 200}
 	if p := s.Problems(twelve); len(p) != 0 {
 		t.Fatalf("12 GB / 32 GB must pass: %v", p)
 	}
@@ -482,5 +482,42 @@ func TestStackPinsTheSageAttentionWheels(t *testing.T) {
 	s.ComfyUI.ExtraWheels[0].SHA256 = ""
 	if err := s.Validate(); err == nil {
 		t.Fatal("an extra wheel without sha256 must be refused")
+	}
+}
+
+func TestParseNvidiaSmiComputeCap(t *testing.T) {
+	g := ParseNvidiaSmi("NVIDIA GeForce RTX 4070, 12282, 581.15, 8.9\nNVIDIA, odd name, 8192, 552.10, 7.5\n")
+	if len(g) != 2 || g[0].Compute != "8.9" || g[0].Driver != "581.15" || g[0].VRAMMB != 12282 {
+		t.Fatalf("bad parse: %+v", g)
+	}
+	if g[1].Name != "NVIDIA,odd name" || g[1].Compute != "7.5" || g[1].Driver != "552.10" {
+		t.Fatalf("bad parse: %+v", g[1])
+	}
+}
+
+func TestGenerations(t *testing.T) {
+	s, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cc, want := range map[string]string{"12.0": "ok", "10.0": "ok", "8.9": "ok", "8.6": "untested", "8.0": "untested", "7.5": "unsupported", "": "unknown"} {
+		if got := Generation(cc); got != want {
+			t.Errorf("Generation(%q) = %s, want %s", cc, got, want)
+		}
+	}
+	m := func(cc string) Machine {
+		return Machine{GPUs: []GPU{{"Card", 12282, "581.15", cc}}, RAMGB: 32, FreeGB: 200}
+	}
+	if len(s.Problems(m("8.9"))) != 0 || len(s.Warnings(m("8.9"))) != 0 {
+		t.Fatal("RTX 40: no problem, no warning")
+	}
+	if len(s.Problems(m("8.6"))) != 0 || len(s.Warnings(m("8.6"))) != 1 {
+		t.Fatal("RTX 30: a warning, the install goes on")
+	}
+	if p := s.Problems(m("7.5")); len(p) != 1 || !strings.Contains(p[0], "too old") {
+		t.Fatalf("RTX 20 is refused: %v", p)
+	}
+	if len(s.Problems(m(""))) != 0 || len(s.Warnings(m(""))) != 1 {
+		t.Fatal("unknown generation: a warning")
 	}
 }
