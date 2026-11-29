@@ -7,6 +7,7 @@ Behaviour is chosen with environment variables:
   FAKE_PROBLEMS=1       the machine check reports a problem
   FAKE_DB=<file>        remembers the installed steps between runs (default: nothing is remembered)
   FAKE_HOLD=<id>:<f>    that step stops at fraction f of its real size and waits (screenshots)
+  FAKE_LINGER=<s>       the install stays alive s seconds after its "done" event
 """
 import json
 import os
@@ -89,6 +90,7 @@ elif cmd == "install":
         remember(sid)
         emit(event="step_done", id=sid)
     emit(event="done")
+    time.sleep(float(os.environ.get("FAKE_LINGER") or 0))   # the real installer takes a moment to close
 elif cmd == "fetch":
     manifest = json.load(open(args[args.index("--manifest") + 1], encoding="utf-8"))
     names = [m["file"] for m in manifest.get("models", [])]
