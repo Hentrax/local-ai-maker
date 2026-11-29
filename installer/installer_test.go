@@ -235,6 +235,24 @@ func TestVirtualMemoryWarning(t *testing.T) {
 	}
 }
 
+func TestLaimAssociation(t *testing.T) {
+	values := laimAssociation(`C:\Users\a b\local-ai-maker\pythonw.exe`, []string{"-m", "local_ai_maker"})
+	got := map[string]string{}
+	for _, v := range values {
+		if !strings.HasPrefix(v.Key, `Software\Classes\`) {
+			t.Fatalf("only the current user's classes are written: %q", v.Key)
+		}
+		got[v.Key+"|"+v.Name] = v.Value
+	}
+	if got[`Software\Classes\.laim|`] != LaimProgID {
+		t.Fatalf(".laim must point to %s: %v", LaimProgID, got)
+	}
+	want := `"C:\Users\a b\local-ai-maker\pythonw.exe" -m local_ai_maker "%1"`
+	if cmd := got[`Software\Classes\`+LaimProgID+`\shell\open\command|`]; cmd != want {
+		t.Fatalf("open command:\n got %s\nwant %s", cmd, want)
+	}
+}
+
 func TestStepsAreSkippedWhenDone(t *testing.T) {
 	ui = &UI{out: devNull(), log: devNull()}
 	state := filepath.Join(t.TempDir(), "state.json")

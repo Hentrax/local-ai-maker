@@ -1,10 +1,11 @@
 """Entry point: starts the local server and opens the pywebview window."""
 from __future__ import annotations
 
+import sys
 import threading
 
 from . import procs
-from .app import create_app
+from .app import State, create_app, open_at_launch
 from .journal import log
 
 
@@ -32,14 +33,19 @@ class Api:
         return res[0] if res else ""
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    """`argv`: a template to open at start, as Windows passes it on a double-click on a .laim file."""
     import uvicorn
     import webview
 
+    args = sys.argv[1:] if argv is None else argv
+    state = State()
     port = procs.free_port()
-    server = uvicorn.Server(uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(create_app(state), host="127.0.0.1", port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
     log(f"Local AI Maker started on 127.0.0.1:{port}")
+    if args:
+        open_at_launch(state, args[0])
     api = Api()
     api.window = webview.create_window("Local AI Maker", f"http://127.0.0.1:{port}/",
                                        js_api=api, width=1100, height=800)

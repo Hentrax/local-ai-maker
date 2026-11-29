@@ -113,7 +113,39 @@ var (
 	procCoInitializeEx   = ole32.NewProc("CoInitializeEx")
 	procCoUninitialize   = ole32.NewProc("CoUninitialize")
 	procForegroundWindow = syscall.NewLazyDLL("user32.dll").NewProc("GetForegroundWindow")
+	procRegCreateKeyEx   = advapi32.NewProc("RegCreateKeyExW")
+	procRegSetValueEx    = advapi32.NewProc("RegSetValueExW")
+	procRegCloseKey      = advapi32.NewProc("RegCloseKey")
+	procSHChangeNotify   = shell32.NewProc("SHChangeNotify")
 )
+
+// setRegValues writes string values under HKEY_CURRENT_USER, then tells Explorer that file
+// associations changed (so a .laim file shows its new type without a restart).
+func setRegValues(values []regValue) error {
+	const hkcu, keyWrite, regSZ = 0x80000001, 0x20006, 1
+	for _, v := range values {
+		key, _ := syscall.UTF16PtrFromString(v.Key)
+		var h syscall.Handle
+		if r, _, _ := procRegCreateKeyEx.Call(hkcu, uintptr(unsafe.Pointer(key)), 0, 0, 0, keyWrite, 0,
+			uintptr(unsafe.Pointer(&h)), 0); r != 0 {
+			return fmt.Errorf(`HKCU\%s: error %d`, v.Key, r)
+		}
+		data, _ := syscall.UTF16FromString(v.Value)
+		var name *uint16
+		if v.Name != "" {
+			name, _ = syscall.UTF16PtrFromString(v.Name)
+		}
+		r, _, _ := procRegSetValueEx.Call(uintptr(h), uintptr(unsafe.Pointer(name)), 0, regSZ,
+			uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)*2))
+		procRegCloseKey.Call(uintptr(h))
+		if r != 0 {
+			return fmt.Errorf(`HKCU\%s %q: error %d`, v.Key, v.Name, r)
+		}
+	}
+	const shcneAssocChanged = 0x08000000
+	procSHChangeNotify.Call(shcneAssocChanged, 0, 0, 0)
+	return nil
+}
 
 // regDWORD reads a DWORD under HKEY_LOCAL_MACHINE, in the 64-bit view of the registry.
 func regDWORD(key, value string) (uint32, bool) {

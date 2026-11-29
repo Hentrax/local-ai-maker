@@ -81,6 +81,8 @@ func vcRuntimeOK(minMinor int) error { return nil }
 
 func pagingFiles() ([]string, bool) { return nil, false }
 
+func setRegValues(values []regValue) error { return nil }
+
 func runElevated(file, params string) (uint32, error) { return 0, nil }
 
 func lowPriority() {}
