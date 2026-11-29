@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // These exist so the tests and the build run on Linux CI; the installer itself targets Windows 11.
@@ -62,3 +63,15 @@ func createShortcut(lnk, target, args, workdir string) error {
 func startMenuDir() string { return filepath.Join(os.TempDir(), "start-menu") }
 
 const isWindows = false
+
+// The opening window exists on Windows only; elsewhere the work runs in the foreground.
+func runSplash(sp *splash, cancel func()) {
+	for {
+		if _, failed, _, finished := sp.snapshot(); failed != "" || finished {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func attachParentConsole() {}

@@ -27,12 +27,12 @@ type File struct {
 // Stack is a set of versions tested together ("pile"). The reader and
 // `update --stack N` read this same format.
 type Stack struct {
-	Stack       int    `json:"stack"`
-	MinDriver   string `json:"min_driver"`
-	MinVRAMGB   int    `json:"min_vram_gb"`
-	MinRAMGB    int    `json:"min_ram_gb"`
-	MinDiskGB   int    `json:"min_disk_gb"`
-	Python      struct {
+	Stack     int    `json:"stack"`
+	MinDriver string `json:"min_driver"`
+	MinVRAMGB int    `json:"min_vram_gb"`
+	MinRAMGB  int    `json:"min_ram_gb"`
+	MinDiskGB int    `json:"min_disk_gb"`
+	Python    struct {
 		Version string `json:"version"`
 		File
 	} `json:"python"`

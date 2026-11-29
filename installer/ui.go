@@ -21,6 +21,8 @@ type UI struct {
 	// Machine mode (--json): one JSON object per line on stdout instead of the console text.
 	json bool
 	step string // id of the step in progress, carried by its progress and error events
+
+	splash *splash // the opening window of a double-click, nil otherwise
 }
 
 var ui = &UI{out: io.Discard, log: io.Discard}
@@ -88,12 +90,18 @@ func (u *UI) StepStart(id, title string, index, total int) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.step = id
+	if u.splash != nil {
+		u.splash.set(id, 1)
+	}
 	u.emitLocked(map[string]any{"event": "step_start", "id": id, "title": title, "index": index, "total": total})
 }
 
 func (u *UI) StepDone(id string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if u.splash != nil {
+		u.splash.set(id, 2)
+	}
 	u.emitLocked(map[string]any{"event": "step_done", "id": id})
 	u.step = ""
 }
@@ -101,6 +109,9 @@ func (u *UI) StepDone(id string) {
 func (u *UI) StepSkipped(id string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if u.splash != nil {
+		u.splash.set(id, 2)
+	}
 	u.emitLocked(map[string]any{"event": "step_skipped", "id": id})
 }
 
@@ -110,6 +121,9 @@ func (u *UI) Error(msg, hint string) {
 	id := u.step
 	u.mu.Unlock()
 	u.print("FAIL", "Error: %s", msg)
+	if u.splash != nil {
+		u.splash.fail(msg, hint)
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	ev := map[string]any{"event": "error", "message": msg, "id": id}
@@ -167,6 +181,9 @@ func (p *Progress) Set(done int64) {
 		return
 	}
 	p.last = time.Now()
+	if ui.splash != nil {
+		ui.splash.progress(done, p.total)
+	}
 	if ui.json {
 		speed := int64(0)
 		if el := time.Since(p.start).Seconds(); el > 0.5 {

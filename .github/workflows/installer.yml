@@ -24,7 +24,7 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - name: Build installer.exe
-        run: go build -trimpath -ldflags "-s -w" -o installer.exe .
+        run: go build -trimpath -ldflags "-s -w -H=windowsgui" -o installer.exe .
         env:
           GOOS: windows
           GOARCH: amd64

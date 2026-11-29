@@ -29,8 +29,8 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
 ## Install
 
 1. Download `installer.exe` from the [releases](../../releases) page.
-2. Double-click it. A console window installs only what the application needs to open (a private Python,
-   `uv` and the reader), then starts **Local AI Maker** and closes; the journal is written to
+2. Double-click it. A small window installs only what the application needs to open (a private Python,
+   `uv` and the reader, about a minute), then starts **Local AI Maker** and closes; no console opens. The journal is written to
    `%LOCALAPPDATA%\local-ai-maker\install.log`.
 3. The application's setup assistant installs the engines (ComfyUI, its environment, llama.cpp, ffmpeg),
    explaining what each one is for, with progress, Retry and a hardware check. Later, open **Local AI Maker**

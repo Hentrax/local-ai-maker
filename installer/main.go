@@ -4,7 +4,11 @@
 //
 // Usage:
 //
-//	installer.exe                      double-click: installs Python, uv and the reader, starts the application
+//	installer.exe                      double-click: installs Python, uv and the reader in a small window, starts the application
+//
+// It is built as a windowed program (-H=windowsgui): a double-click opens no console. Run from a
+// terminal, it attaches to the terminal's console; redirected output (the application) is untouched.
+//
 //	installer.exe [install]            install everything (--only a,b installs just those steps)
 //	installer.exe fetch --manifest <template.json>
 //	installer.exe update --stack N
@@ -16,7 +20,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"flag"
 	"fmt"
@@ -25,6 +28,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Credits is shown at the top of the console and in the application's footer.
@@ -50,7 +54,7 @@ func usage() {
   installer.exe update --stack N
   installer.exe rollback
   installer.exe status [--json]
-  installer.exe bootstrap [--reader-src DIR] [--no-launch]
+  installer.exe bootstrap [--reader-src DIR] [--no-launch] [--window]
 
 Common: --root DIR (default %LOCALAPPDATA%\local-ai-maker), --stack-file FILE, --no-pause,
         --json (machine mode: one JSON event per line)
@@ -85,11 +89,16 @@ func run(args []string) int {
 	noLaunch := fs.Bool("no-launch", false, "bootstrap: do not start the application")
 	manifest := fs.String("manifest", "", "template JSON listing the models (fetch)")
 	stackN := fs.Int("stack", 0, "stack number (update)")
+	window := fs.Bool("window", false, "bootstrap: show the opening window, as a double-click does")
 	if err := fs.Parse(args); err != nil {
 		usage()
 		return 2
 	}
 
+	splashMode := cmd == "bootstrap" && !*asJSON && (doubleClick || *window)
+	if !splashMode {
+		attachParentConsole()
+	}
 	l := Layout{Root: *root}
 	_ = os.MkdirAll(l.Root, 0o755)
 	var logw io.Writer = io.Discard
@@ -107,26 +116,52 @@ func run(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	err := dispatch(ctx, cmd, l, *stackFile, *readerSrc, *manifest, *stackN, !*noLaunch, Options{
+	opt := Options{
 		ReaderSrc: *readerSrc, Force: *force, KeepCache: *keep, NoShortcut: *noShortcut,
 		Only: splitList(*only),
-	})
-	code := 0
-	if err != nil {
-		if ctx.Err() != nil {
-			ui.Error("interrupted", "Run the same command again: it resumes where it stopped.")
+	}
+	work := func(ctx context.Context) error {
+		err := dispatch(ctx, cmd, l, *stackFile, *readerSrc, *manifest, *stackN, !*noLaunch, opt)
+		if err != nil {
+			if ctx.Err() != nil {
+				ui.Error("interrupted", "Run the same command again: it resumes where it stopped.")
+			} else {
+				ui.Error(err.Error(), "Details are in "+l.Log())
+			}
 		} else {
-			ui.Error(err.Error(), "Details are in "+l.Log())
+			ui.Done()
 		}
-		code = 1
+		return err
+	}
+	var err error
+	if splashMode {
+		// No console: the opening window shows the bootstrap, the work runs beside it.
+		ui.out, ui.tty = io.Discard, false
+		ui.splash = newSplash()
+		wctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		errc := make(chan error, 1)
+		go func() {
+			err := work(wctx)
+			if err == nil {
+				ui.splash.finish()
+			}
+			errc <- err
+		}()
+		runSplash(ui.splash, cancel)
+		select {
+		case err = <-errc:
+		case <-time.After(15 * time.Second): // closed mid-download: give the step time to stop
+			err = context.Canceled
+		}
 	} else {
-		ui.Done()
+		err = work(ctx)
 	}
-	if doubleClick && !*noPause && code != 0 {
-		fmt.Print("\nPress Enter to close this window.")
-		bufio.NewReader(os.Stdin).ReadString('\n')
+	_ = *noPause // kept for compatibility: there is no console to keep open any more
+	if err != nil {
+		return 1
 	}
-	return code
+	return 0
 }
 
 func dispatch(ctx context.Context, cmd string, l Layout, stackFile, readerSrc, manifest string, n int, launch bool, opt Options) error {

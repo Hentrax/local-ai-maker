@@ -521,3 +521,27 @@ func TestGenerations(t *testing.T) {
 		t.Fatal("unknown generation: a warning")
 	}
 }
+
+func TestSplashFraction(t *testing.T) {
+	sp := newSplash()
+	if sp.fraction() != 0 {
+		t.Fatal("nothing done yet")
+	}
+	sp.set("python", 2)
+	sp.set("uv", 1)
+	sp.progress(50, 100)
+	if f := sp.fraction(); f < 0.49 || f > 0.51 {
+		t.Fatalf("one step and a half out of three: %v", f)
+	}
+	if !strings.Contains(sp.statusLine(), "Package installer") {
+		t.Fatal(sp.statusLine())
+	}
+	sp.fail("boom", "hint")
+	if _, failed, _, _ := sp.snapshot(); failed != "boom" {
+		t.Fatal("the error is kept for the window")
+	}
+	sp.finish()
+	if sp.fraction() != 1 {
+		t.Fatal("finished")
+	}
+}
