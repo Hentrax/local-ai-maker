@@ -116,7 +116,7 @@ input[type=text], input[type=password], input[type=number] { font: inherit; widt
 .file small { color: var(--muted); }
 details.log { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
 details.log summary { cursor: pointer; padding: 10px 14px; font-weight: 600; color: var(--muted); }
-details.log pre { margin: 0; padding: 0 14px 14px; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+details.log pre { margin: 0; padding: 0 14px 14px; text-align: left; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 
 /* template */
 .drop { display: grid; place-items: center; gap: 8px; text-align: center; padding: 36px 20px; border: 2px dashed var(--border); border-radius: var(--radius); background: var(--surface); transition: border-color .15s, background .15s; }

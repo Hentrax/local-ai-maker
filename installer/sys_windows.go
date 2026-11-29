@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -101,12 +102,17 @@ func startMenuDir() string {
 const isWindows = true
 
 var (
-	advapi32          = syscall.NewLazyDLL("advapi32.dll")
-	procRegGetValue   = advapi32.NewProc("RegGetValueW")
-	shell32           = syscall.NewLazyDLL("shell32.dll")
-	procShellExecEx   = shell32.NewProc("ShellExecuteExW")
-	procWaitForSingle = kernel32.NewProc("WaitForSingleObject")
-	procExitCode      = kernel32.NewProc("GetExitCodeProcess")
+	advapi32             = syscall.NewLazyDLL("advapi32.dll")
+	procRegGetValue      = advapi32.NewProc("RegGetValueW")
+	shell32              = syscall.NewLazyDLL("shell32.dll")
+	procShellExecEx      = shell32.NewProc("ShellExecuteExW")
+	procWaitForSingle    = kernel32.NewProc("WaitForSingleObject")
+	procExitCode         = kernel32.NewProc("GetExitCodeProcess")
+	procIsUserAnAdmin    = shell32.NewProc("IsUserAnAdmin")
+	ole32                = syscall.NewLazyDLL("ole32.dll")
+	procCoInitializeEx   = ole32.NewProc("CoInitializeEx")
+	procCoUninitialize   = ole32.NewProc("CoUninitialize")
+	procForegroundWindow = syscall.NewLazyDLL("user32.dll").NewProc("GetForegroundWindow")
 )
 
 // regDWORD reads a DWORD under HKEY_LOCAL_MACHINE, in the 64-bit view of the registry.
@@ -159,12 +165,30 @@ type shellExecuteInfo struct {
 	Process      uintptr
 }
 
-// runElevated starts file with Windows' permission prompt (UAC) and waits for its exit code.
+// runElevated runs file with administrator rights and waits for its exit code. Already
+// elevated (an administrator session without UAC, Windows Sandbox): started directly.
+// Otherwise through Windows' permission prompt (ShellExecuteEx "runas"), on a COM-initialised
+// thread as Microsoft asks, owned by the foreground window so the prompt comes to the front
+// instead of only flashing in the taskbar.
 func runElevated(file, params string) (uint32, error) {
+	if r, _, _ := procIsUserAnAdmin.Call(); r != 0 {
+		c := exec.Command(file)
+		c.SysProcAttr = &syscall.SysProcAttr{CmdLine: syscall.EscapeArg(file) + " " + params}
+		err := c.Run()
+		if ee, ok := err.(*exec.ExitError); ok {
+			return uint32(ee.ExitCode()), nil
+		}
+		return 0, err
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	procCoInitializeEx.Call(0, 0x2|0x4) // COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE
+	defer procCoUninitialize.Call()
 	verb, _ := syscall.UTF16PtrFromString("runas")
 	f, _ := syscall.UTF16PtrFromString(file)
 	p, _ := syscall.UTF16PtrFromString(params)
-	info := shellExecuteInfo{Mask: 0x40 | 0x100, Verb: verb, File: f, Parameters: p, Show: 1} // NOCLOSEPROCESS | NOASYNC
+	owner, _, _ := procForegroundWindow.Call()
+	info := shellExecuteInfo{Mask: 0x40 | 0x100, Hwnd: owner, Verb: verb, File: f, Parameters: p, Show: 1} // NOCLOSEPROCESS | NOASYNC
 	info.Size = uint32(unsafe.Sizeof(info))
 	if r, _, err := procShellExecEx.Call(uintptr(unsafe.Pointer(&info))); r == 0 {
 		if errno, ok := err.(syscall.Errno); ok && errno == 1223 { // ERROR_CANCELLED

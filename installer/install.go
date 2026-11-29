@@ -141,7 +141,7 @@ func (in *Installer) Steps() []Step {
 					return err
 				}
 				ui.Say("      Windows asks for your permission: this is Microsoft's own installer")
-				code, err := runElevated(a, "/install /quiet /norestart")
+				code, err := runElevated(a, `/install /quiet /norestart /log "`+filepath.Join(in.L.Root, "vcredist.log")+`"`)
 				if err != nil {
 					return err
 				}
