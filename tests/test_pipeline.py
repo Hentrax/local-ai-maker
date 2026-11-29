@@ -461,6 +461,25 @@ def test_many_a_comfy_step_that_fails_does_not_stop_the_others(env, monkeypatch)
     assert engines.events == ["llm:start", "llm:stop", "comfy:start", "exec:image", "exec:image", "comfy:stop"]
 
 
+def test_a_publication_that_fails_keeps_its_text_and_the_images_already_made(env, monkeypatch):
+    """The video clip fails (RAM, 29/11/2026): the first frame and the caption stay in the output."""
+    original = FakeRunner.execute
+
+    def no_clip(self, workflow, stem):
+        if stem.endswith("_clip"):
+            return []
+        return original(self, workflow, stem)
+
+    monkeypatch.setattr(FakeRunner, "execute", no_clip)
+    results, _, _, _ = run_many(env, make_doc("video"), 1, kind="video")
+    assert results[0]["state"] == "error"
+    out = Path(results[0]["dir"])
+    assert (out / "scene_00.png").is_file()
+    assert (out / "caption.txt").read_text(encoding="utf-8") == TEXTS["video"]["story"]
+    assert json.loads((out / "story.json").read_text(encoding="utf-8"))["scenes"]
+    assert (out / "error.txt").is_file() and not (out / "work").exists()
+
+
 def test_many_stop_marks_the_rest_stopped_and_frees_the_engines(env, monkeypatch):
     stop = threading.Event()
     engines = FakeEngines(env.root, stop, TEXTS["story"])

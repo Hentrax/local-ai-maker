@@ -53,6 +53,7 @@ LABELS = {
     "postprocess_rebuild": "Adding the music",
 }
 COMFY_STEPS = {"image", "image_slide", "carousel_slide_video", "video_scene_image", "video_scene", "music"}
+PARTIAL_MEDIA = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".wav"}   # kept from a publication that failed
 
 
 # ---------- engines (replaceable in tests) ----------
@@ -455,6 +456,17 @@ class _Run:
         else:
             raise RuntimeError(f"Unknown step {name!r}.")
 
+    def keep_partial(self, work: Path, out: Path) -> None:
+        """A publication that failed keeps what was already made: its text, its images, its clips."""
+        if self.story:
+            text = self.story.get("caption" if self.content_type == "carousel" else "story") or ""
+            (out / "caption.txt").write_text(text, encoding="utf-8")
+            (out / "story.json").write_text(json.dumps(self.story, indent=2, ensure_ascii=False), encoding="utf-8")
+        if work.is_dir():
+            for f in work.iterdir():
+                if f.is_file() and f.suffix.lower() in PARTIAL_MEDIA and not (out / f.name).exists():
+                    shutil.move(str(f), out / f.name)
+
     def finish(self, out: Path) -> list[str]:
         if self.content_type == "story":
             shutil.copyfile(self.paths["image_file"], out / "image.png")
@@ -601,6 +613,7 @@ def run_many(doc: dict, settings, count: int, progress: Progress, stop: threadin
             pub.out.mkdir(parents=True, exist_ok=True)
             (pub.out / "log.txt").write_text("\n".join(pub.run.log_lines) + "\n", encoding="utf-8")
             (pub.out / "error.txt").write_text(_reason(exc) + "\n", encoding="utf-8")
+            pub.run.keep_partial(pub.work, pub.out)
         shutil.rmtree(pub.work, ignore_errors=True)
         emit(pub.index, {"state": "error", "message": _reason(exc), "dir": str(pub.out)})
 
