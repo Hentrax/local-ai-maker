@@ -204,3 +204,11 @@ pre#log { background: var(--surface); border: 1px solid var(--border); border-ra
 /* footer */
 footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 16px 28px; }
 footer a { color: var(--muted); }
+
+/* Confirmation before a generation (onMainButton) */
+dialog.confirm { max-width: min(520px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow); padding: 24px; }
+dialog.confirm::backdrop { background: rgba(10, 12, 20, .45); }
+dialog.confirm h2 { margin: 0 0 10px; font-size: 18px; }
+dialog.confirm p { margin: 0 0 12px; }
+dialog.confirm .row { margin-top: 8px; }

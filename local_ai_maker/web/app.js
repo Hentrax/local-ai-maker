@@ -383,10 +383,30 @@ function modelRow(x) {
 }
 
 // The big button of the top band: download what is missing first, then Create.
-function onMainButton() {
+async function onMainButton() {
   const s = C.summary;
   if (s && downloadable(s).length) return startFetch();
-  return startGenerate();
+  if (await confirmGenerate()) return startGenerate();
+}
+
+// Before a generation: the models take most of the computer for several minutes, say it first.
+function confirmGenerate() {
+  return new Promise((resolve) => {
+    const ok = btn("OK, create", { class: "primary", onclick: () => close(true) }, "wand");
+    const cancel = btn("Cancel", { onclick: () => close(false) });
+    const d = h("dialog", { class: "confirm", "aria-labelledby": "confirm-title", "aria-describedby": "confirm-text" },
+      h("h2", { id: "confirm-title", text: "This needs most of your computer" }),
+      h("p", { id: "confirm-text", text: "Creating a publication loads large AI models: for several minutes they use most of the memory " +
+        "(RAM) and the graphics card. Close the other programs first, web browsers above all (every open tab takes memory), " +
+        "and games or other AI tools." }),
+      h("p", { class: "muted", text: "The computer may be slow until it is done." }),
+      h("div", { class: "row end" }, cancel, ok));
+    function close(value) { d.close(); d.remove(); resolve(value); }
+    d.addEventListener("cancel", (e) => { e.preventDefault(); close(false); });   // Escape = Cancel
+    document.body.append(d);
+    d.showModal();
+    ok.focus();
+  });
 }
 
 async function startFetch(files) {
