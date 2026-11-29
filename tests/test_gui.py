@@ -223,7 +223,7 @@ def test_a_token_in_the_installer_output_never_reaches_the_page():
 
 @pytest.fixture
 def opened(client, sample_doc, tmp_path):
-    p = tmp_path / "t.json"
+    p = tmp_path / "t.laim"
     p.write_text(json.dumps(sample_doc))
     assert client.post("/api/template/open", json={"path": str(p)}).status_code == 200
     return p
@@ -262,7 +262,7 @@ def test_the_sheet_links_each_model_to_its_hugging_face_page(client, opened):
 
 def test_an_old_template_that_still_carries_measured_views_opens(client, sample_doc, tmp_path):
     sample_doc["measured"] = {"median_views": 1, "n": 3}
-    path = tmp_path / "old.json"
+    path = tmp_path / "old.laim"
     path.write_text(json.dumps(sample_doc))
     r = client.post("/api/template/open", json={"path": str(path)})
     assert r.status_code == 200 and "measured" not in r.json()
@@ -271,19 +271,19 @@ def test_an_old_template_that_still_carries_measured_views_opens(client, sample_
 # ---------- template: upload (drag and drop) ----------
 
 def test_a_dropped_template_is_kept_and_opened(client, sample_doc):
-    r = client.post("/api/template/upload", json={"name": "my template (1).json", "text": json.dumps(sample_doc)})
+    r = client.post("/api/template/upload", json={"name": "my template (1).laim", "text": json.dumps(sample_doc)})
     assert r.status_code == 200 and r.json()["name"] == "sample_template"
-    saved = list((_settings.app_dir() / "templates").glob("*.json"))
-    assert [p.name for p in saved] == ["my_template_1_.json"]
+    saved = list((_settings.app_dir() / "templates").glob("*.laim"))
+    assert [p.name for p in saved] == ["my_template_1_.laim"]
     assert client.get("/api/template").json()["name"] == "sample_template"
 
 
 def test_a_dropped_file_that_is_not_a_template_is_refused_and_not_kept(client, sample_doc):
-    assert client.post("/api/template/upload", json={"name": "x.json", "text": "not json"}).status_code == 400
+    assert client.post("/api/template/upload", json={"name": "x.laim", "text": "not json"}).status_code == 400
     sample_doc["requires"]["reader_min"] = "9.0.0"
-    r = client.post("/api/template/upload", json={"name": "new.json", "text": json.dumps(sample_doc)})
+    r = client.post("/api/template/upload", json={"name": "new.laim", "text": json.dumps(sample_doc)})
     assert r.status_code == 400 and "9.0.0" in r.json()["detail"]["message"]
-    assert not list((_settings.app_dir() / "templates").glob("*.json"))
+    assert not list((_settings.app_dir() / "templates").glob("*.laim"))
 
 
 # ---------- generation of N ----------
@@ -521,3 +521,9 @@ def test_one_model_can_be_downloaded_alone(client, fake_installer, opened, monke
     job = wait(client, "/api/models/progress")
     assert [s["id"] for s in job["steps"] if s["state"] == "done"] == ["m.gguf"]
     assert client.post("/api/models/download", json={"files": ["nope.bin"]}).status_code == 400
+
+
+def test_a_dropped_json_is_refused_before_being_read(client, sample_doc):
+    r = client.post("/api/template/upload", json={"name": "export.json", "text": json.dumps(sample_doc)})
+    assert r.status_code == 400 and ".laim" in r.json()["detail"]["message"]
+    assert not (_settings.app_dir() / "templates").exists() or not list((_settings.app_dir() / "templates").iterdir())

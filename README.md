@@ -14,7 +14,7 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
   at the exact versions the templates were tested with. Every step is shown with its progress and log,
   an interrupted download resumes, every file is checked by sha256. Nothing is installed system-wide, except Microsoft's Visual C++ libraries when
   Windows lacks them.
-- Opens an exported template (`.json`) and shows its name and format.
+- Opens an exported template (a `.laim` file, see below) and shows its name and format.
 - Checks the GPU, VRAM, RAM and free disk against what the template requires.
 - Lists the models with size, state and licence link; downloads the missing ones (resumable, sha256 verified).
 - Compares your ComfyUI / llama.cpp versions with the ones the template was tested with (informational only).
@@ -26,6 +26,34 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
 - It never updates anything without you asking: when a template needs a newer stack, it tells you and
   updates only when you click (the previous stack is kept until the new one has generated once).
 - Already have ComfyUI or llama.cpp? You can point Settings to your own installation instead.
+
+## The `.laim` template format
+
+A template is **one file ending in `.laim`** (Local AI Maker). Inside, it is plain **JSON** (UTF-8): open it in any
+text editor to read every instruction the model gets, every model it downloads and where from. The `.laim` extension
+only tells a Local AI Maker template apart from any other JSON file; the reader opens `.laim` files and nothing else.
+
+**Open and readable by anyone.** The format is described here, the reader that runs it is MIT, and nothing in it is
+hidden or encrypted: you can read it, edit your copy, or write your own program that runs it. It holds no secret,
+no token, no account password and no path from the author's machine (the export refuses one).
+
+| Key | What it holds |
+|---|---|
+| `format_version` | the version of this format (`1.x`); a reader refuses a newer major version |
+| `name`, `description` | the template's name and what it makes |
+| `content_type` | the kind of publication: `story` (image), `carousel` or `video` |
+| `template` | the template itself: the texts the model fills in, the options (music, loop...) and the models it uses |
+| `levels` | the instructions written once per kind of publication and per model, already resolved for this template |
+| `account_text` | how the account that wrote it speaks: what it shows and its voice |
+| `workflows` | the ComfyUI graphs that make the image, the video and the music |
+| `models` | every weight file: its Hugging Face repository and path, download URL, sha256, size, licence link, and whether its licence must be accepted first |
+| `llm` | the text model (GGUF file, same details as `models`), its llama-server arguments and context size |
+| `custom_nodes` | the ComfyUI extensions the workflows need, each at a pinned commit |
+| `requires` | what it needs to run: minimum reader version, the ComfyUI and llama.cpp versions it was tested with and their launch arguments, the hardware (GPU, VRAM, RAM, disk) |
+| `exported_from` | where it comes from: the commit of the author's pipeline and the version of the template |
+
+Every model file is checked against its sha256 after download, so a template always runs on the exact weights it
+was tested with.
 
 ## Install
 
@@ -62,7 +90,7 @@ before it is unpacked, and a step that is already done and intact is skipped whe
 
 | Command | What it does |
 |---|---|
-| `fetch --manifest template.json` | downloads the models of an exported template (resumable, sha256 verified; set `HF_TOKEN` for gated models) |
+| `fetch --manifest template.laim` | downloads the models of an exported template (resumable, sha256 verified; set `HF_TOKEN` for gated models) |
 | `update --stack N` | installs stack N next to the current one and switches to it |
 | `rollback` | goes back to the previous stack |
 | `status` | shows what is installed and whether each part is intact (`--json` for the application) |

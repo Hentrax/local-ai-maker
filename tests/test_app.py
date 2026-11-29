@@ -17,7 +17,7 @@ def client(user_settings):
 
 
 def test_open_template_and_summary(client, sample_doc, tmp_path):
-    p = tmp_path / "t.json"
+    p = tmp_path / "t.laim"
     p.write_text(json.dumps(sample_doc))
     r = client.post("/api/template/open", json={"path": str(p)})
     assert r.status_code == 200
@@ -30,7 +30,7 @@ def test_open_template_and_summary(client, sample_doc, tmp_path):
 
 def test_open_refused_template_gives_message_and_action(client, sample_doc, tmp_path):
     sample_doc["requires"]["reader_min"] = "9.0.0"
-    p = tmp_path / "t.json"
+    p = tmp_path / "t.laim"
     p.write_text(json.dumps(sample_doc))
     r = client.post("/api/template/open", json={"path": str(p)})
     assert r.status_code == 400
@@ -38,7 +38,7 @@ def test_open_refused_template_gives_message_and_action(client, sample_doc, tmp_
 
 
 def test_generate_reports_what_is_missing_in_the_settings(client, sample_doc, tmp_path):
-    p = tmp_path / "t.json"
+    p = tmp_path / "t.laim"
     p.write_text(json.dumps(sample_doc))
     client.post("/api/template/open", json={"path": str(p)})
     assert client.post("/api/generate").status_code == 200

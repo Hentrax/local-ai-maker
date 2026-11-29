@@ -262,6 +262,9 @@ def create_app(state: State | None = None) -> FastAPI:
     def upload_template(body: dict = Body(...)):
         """A template dropped on the window: the page sends its text, it is kept in the app folder."""
         text = body.get("text", "")
+        dropped = Path(str(body.get("name") or ""))
+        if dropped.suffix.lower() != template_file.EXTENSION:
+            raise HTTPException(400, {"message": template_file.NOT_LAIM, "action": template_file.NOT_LAIM_ACTION})
         try:
             doc = json.loads(text)
             if not isinstance(doc, dict):
@@ -270,8 +273,8 @@ def create_app(state: State | None = None) -> FastAPI:
             raise HTTPException(400, {"message": "The file is not a template (not a JSON object).", "action": ""})
         folder = _settings.app_dir() / "templates"
         folder.mkdir(parents=True, exist_ok=True)
-        name = re.sub(r"[^\w.-]+", "_", Path(str(body.get("name") or "template.json")).stem) or "template"
-        path = folder / f"{name}.json"
+        name = re.sub(r"[^\w.-]+", "_", dropped.stem) or "template"
+        path = folder / f"{name}{template_file.EXTENSION}"
         path.write_text(text, encoding="utf-8")
         try:
             doc = template_file.load_template(path)

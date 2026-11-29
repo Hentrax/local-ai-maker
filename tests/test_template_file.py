@@ -6,7 +6,7 @@ from local_ai_maker import template_file as tf
 
 
 def test_load_ok(tmp_path, sample_doc):
-    p = tmp_path / "t.json"
+    p = tmp_path / "t.laim"
     p.write_text(json.dumps(sample_doc), encoding="utf-8")
     assert tf.load_template(p)["name"] == "sample_template"
 
@@ -45,8 +45,20 @@ def test_missing_format_version():
 
 
 def test_bad_files(tmp_path):
-    (tmp_path / "bad.json").write_text("{nope", encoding="utf-8")
+    (tmp_path / "bad.laim").write_text("{nope", encoding="utf-8")
     with pytest.raises(tf.TemplateError):
-        tf.load_template(tmp_path / "bad.json")
+        tf.load_template(tmp_path / "bad.laim")
     with pytest.raises(tf.TemplateError):
-        tf.load_template(tmp_path / "missing.json")
+        tf.load_template(tmp_path / "missing.laim")
+
+
+def test_only_a_laim_file_opens(tmp_path, sample_doc):
+    """A template is a .laim: a .json, even a valid export, is refused with what to do."""
+    p = tmp_path / "t.json"
+    p.write_text(json.dumps(sample_doc), encoding="utf-8")
+    with pytest.raises(tf.TemplateError) as err:
+        tf.load_template(p)
+    assert ".laim" in str(err.value) and ".laim" in err.value.action
+    upper = tmp_path / "T.LAIM"
+    upper.write_text(json.dumps(sample_doc), encoding="utf-8")
+    assert tf.load_template(upper)["name"] == "sample_template"

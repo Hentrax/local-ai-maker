@@ -7,6 +7,11 @@ from pathlib import Path
 from . import __version__
 
 SUPPORTED_FORMAT_MAJOR = 1
+# A template is a JSON document saved as .laim: the extension tells a Local AI Maker template from
+# any other JSON file (README, "The .laim template format").
+EXTENSION = ".laim"
+NOT_LAIM = "Local AI Maker opens template files ending in .laim."
+NOT_LAIM_ACTION = "Choose the .laim file of the template."
 
 
 class TemplateError(Exception):
@@ -43,6 +48,8 @@ def check_compat(doc: dict, reader_version: str = __version__) -> None:
 
 
 def load_template(path: str | Path) -> dict:
+    if Path(path).suffix.lower() != EXTENSION:
+        raise TemplateError(NOT_LAIM, action=NOT_LAIM_ACTION)
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
     except OSError as exc:
