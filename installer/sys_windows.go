@@ -126,6 +126,37 @@ func regDWORD(key, value string) (uint32, bool) {
 	return data, r == 0
 }
 
+// pagingFiles returns the paging file settings of Windows ("C:\pagefile.sys 0 0", "?:\pagefile.sys"…);
+// ok is false when they could not be read.
+func pagingFiles() ([]string, bool) {
+	k, _ := syscall.UTF16PtrFromString(`SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management`)
+	v, _ := syscall.UTF16PtrFromString("PagingFiles")
+	const hklm, rtMultiSZ, view64 = 0x80000002, 0x20, 0x10000
+	var size uint32
+	if r, _, _ := procRegGetValue.Call(hklm, uintptr(unsafe.Pointer(k)), uintptr(unsafe.Pointer(v)), rtMultiSZ|view64,
+		0, 0, uintptr(unsafe.Pointer(&size))); r != 0 {
+		return nil, r == 2 // ERROR_FILE_NOT_FOUND: no value at all, that is no paging file
+	}
+	if size < 2 {
+		return nil, true
+	}
+	buf := make([]uint16, size/2)
+	if r, _, _ := procRegGetValue.Call(hklm, uintptr(unsafe.Pointer(k)), uintptr(unsafe.Pointer(v)), rtMultiSZ|view64,
+		0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size))); r != 0 {
+		return nil, false
+	}
+	var out []string
+	for start, i := 0, 0; i < len(buf); i++ {
+		if buf[i] == 0 {
+			if i > start {
+				out = append(out, syscall.UTF16ToString(buf[start:i]))
+			}
+			start = i + 1
+		}
+	}
+	return out, true
+}
+
 // vcRuntimeOK checks the Microsoft Visual C++ runtime (x64) torch and llama.cpp load: registered
 // as installed, version 14.minMinor or newer, and its DLLs in System32.
 func vcRuntimeOK(minMinor int) error {

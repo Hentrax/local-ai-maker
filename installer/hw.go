@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"math"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -108,6 +109,53 @@ type Machine struct {
 	GPUs   []GPU
 	RAMGB  float64
 	FreeGB float64
+	// PagingFiles: the paging file settings of Windows, read only when PagingKnown.
+	PagingFiles []string
+	PagingKnown bool
+}
+
+// MinVirtualGB is the virtual memory (RAM + paging file) a video template needs: loading its models
+// went past 50 GB in production (31 GB of RAM, 18 GB of paging file used); below, ComfyUI fails with
+// Windows error 1455.
+const MinVirtualGB = 64
+
+// PagingMaxGB reads the paging file settings: the largest size they allow, in GB, or managed=true
+// when Windows sizes a paging file itself (it then grows as needed).
+func PagingMaxGB(entries []string) (gb float64, managed bool) {
+	for _, e := range entries {
+		f := strings.Fields(e)
+		if len(f) == 0 {
+			continue
+		}
+		if strings.HasPrefix(f[0], "?:") || len(f) < 3 {
+			return 0, true // every drive, or a size left to Windows
+		}
+		initial, err1 := strconv.Atoi(f[1])
+		maximum, err2 := strconv.Atoi(f[2])
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		if initial == 0 && maximum == 0 {
+			return 0, true
+		}
+		gb += float64(maximum) / 1024
+	}
+	return gb, false
+}
+
+// virtualMemoryWarning says, in plain words, when the paging file is set too small for a video.
+func virtualMemoryWarning(m Machine) string {
+	if !m.PagingKnown || m.RAMGB <= 0 {
+		return ""
+	}
+	page, managed := PagingMaxGB(m.PagingFiles)
+	if managed || m.RAMGB+page >= MinVirtualGB {
+		return ""
+	}
+	return fmt.Sprintf("Windows' virtual memory (RAM + paging file) is limited to %.0f GB: videos need about %d GB "+
+		"and would fail. Let Windows manage the paging file, or set it to at least %.0f GB: search Windows for "+
+		"\"Adjust the appearance and performance of Windows\", tab Advanced, Virtual memory, Change.",
+		m.RAMGB+page, MinVirtualGB, math.Ceil(MinVirtualGB-m.RAMGB))
 }
 
 // Problems lists what stops the install; an empty list means the machine is fine.
@@ -145,21 +193,26 @@ func (s *Stack) Problems(m Machine) []string {
 // Warnings list what does not stop the install but is outside the tested configuration
 // (Nvidia RTX 40 or 50 series).
 func (s *Stack) Warnings(m Machine) []string {
-	if len(m.GPUs) == 0 {
-		return nil
+	var out []string
+	if len(m.GPUs) > 0 {
+		best := bestGPU(m.GPUs)
+		switch Generation(best.Compute) {
+		case "untested":
+			out = append(out, fmt.Sprintf("%s (RTX 30 series or similar) is not tested: it should work, but without fp8 "+
+				"acceleration the video takes noticeably longer. Tested on RTX 40 and 50 series.", best.Name))
+		case "unknown":
+			out = append(out, fmt.Sprintf("Could not read the generation of %s. Local AI Maker is tested on RTX 40 and 50 series; "+
+				"older cards may be slower or fail.", best.Name))
+		}
 	}
-	best := bestGPU(m.GPUs)
-	switch Generation(best.Compute) {
-	case "untested":
-		return []string{fmt.Sprintf("%s (RTX 30 series or similar) is not tested: it should work, but without fp8 "+
-			"acceleration the video takes noticeably longer. Tested on RTX 40 and 50 series.", best.Name)}
-	case "unknown":
-		return []string{fmt.Sprintf("Could not read the generation of %s. Local AI Maker is tested on RTX 40 and 50 series; "+
-			"older cards may be slower or fail.", best.Name)}
+	if w := virtualMemoryWarning(m); w != "" {
+		out = append(out, w)
 	}
-	return nil
+	return out
 }
 
 func detectMachine(ctx context.Context, root string) Machine {
-	return Machine{GPUs: detectGPUs(ctx), RAMGB: totalRAMGB(), FreeGB: freeDiskGB(root)}
+	paging, known := pagingFiles()
+	return Machine{GPUs: detectGPUs(ctx), RAMGB: totalRAMGB(), FreeGB: freeDiskGB(root),
+		PagingFiles: paging, PagingKnown: known}
 }

@@ -185,6 +185,56 @@ func TestProblems(t *testing.T) {
 	}
 }
 
+func TestPagingMaxGB(t *testing.T) {
+	cases := []struct {
+		entries []string
+		gb      float64
+		managed bool
+	}{
+		{[]string{`?:\pagefile.sys`}, 0, true},
+		{[]string{`C:\pagefile.sys 0 0`}, 0, true},
+		{[]string{`C:\pagefile.sys`}, 0, true},
+		{[]string{`C:\pagefile.sys 4096 8192`}, 8, false},
+		{[]string{`C:\pagefile.sys 1024 2048`, `D:\pagefile.sys 2048 4096`}, 6, false},
+		{nil, 0, false}, // no paging file at all
+	}
+	for _, c := range cases {
+		gb, managed := PagingMaxGB(c.entries)
+		if gb != c.gb || managed != c.managed {
+			t.Errorf("%q: got %.0f GB managed=%v, want %.0f GB managed=%v", c.entries, gb, managed, c.gb, c.managed)
+		}
+	}
+}
+
+func TestVirtualMemoryWarning(t *testing.T) {
+	s, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gpu := []GPU{{"RTX 4090", 24564, "581.15", "8.9"}}
+	small := Machine{GPUs: gpu, RAMGB: 30, FreeGB: 200, PagingKnown: true, PagingFiles: []string{`C:\pagefile.sys 1024 4096`}}
+	w := strings.Join(s.Warnings(small), "|")
+	if !strings.Contains(w, "limited to 34 GB") || !strings.Contains(w, "at least 34 GB") {
+		t.Fatalf("a 4 GB paging file next to 30 GB of RAM must be named: %q", w)
+	}
+	if w := s.Warnings(Machine{GPUs: gpu, RAMGB: 28, PagingKnown: true}); len(w) != 1 {
+		t.Fatalf("no paging file at all must be named: %v", w)
+	}
+	for _, ok := range []Machine{
+		{GPUs: gpu, RAMGB: 32, PagingKnown: true, PagingFiles: []string{`?:\pagefile.sys`}},         // Windows manages it
+		{GPUs: gpu, RAMGB: 32, PagingKnown: true, PagingFiles: []string{`C:\pagefile.sys 0 32768`}}, // 32 + 32
+		{GPUs: gpu, RAMGB: 32},                                                                      // could not be read
+	} {
+		if w := s.Warnings(ok); len(w) != 0 {
+			t.Errorf("%+v: no warning expected, got %v", ok, w)
+		}
+	}
+	// a warning never stops the install
+	if p := s.Problems(small); len(p) != 0 {
+		t.Fatalf("the paging file is a warning, not a problem: %v", p)
+	}
+}
+
 func TestStepsAreSkippedWhenDone(t *testing.T) {
 	ui = &UI{out: devNull(), log: devNull()}
 	state := filepath.Join(t.TempDir(), "state.json")

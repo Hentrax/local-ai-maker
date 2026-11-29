@@ -79,6 +79,8 @@ func attachParentConsole() {}
 // The Visual C++ runtime is a Windows matter.
 func vcRuntimeOK(minMinor int) error { return nil }
 
+func pagingFiles() ([]string, bool) { return nil, false }
+
 func runElevated(file, params string) (uint32, error) { return 0, nil }
 
 func lowPriority() {}
