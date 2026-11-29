@@ -8,6 +8,7 @@ import requests
 
 from . import procs
 from .journal import log
+from .settings import server_log_path
 
 # Options we set ourselves; the template's server_args may not override them.
 _OWN_OPTIONS = {"-m": 1, "--model": 1, "-c": 1, "--ctx-size": 1, "--port": 1, "--host": 1}
@@ -58,11 +59,13 @@ class LlamaServer:
         self.port = procs.free_port()
         cmd = build_command(*self.cmd_args[:3], self.port, self.cmd_args[3])
         log(f"Starting llama-server on port {self.port}")
-        self.proc = procs.spawn(cmd)
+        log_file = server_log_path("llama-server")
+        self.proc = procs.spawn(cmd, log_file=log_file)
         try:
             procs.wait_http(self.base_url + "/health", timeout, self.proc)
         except Exception:
             self.stop()
+            procs.log_tail(log_file)
             raise
 
     def complete(self, prompt: str, schema: dict | None = None, n_predict: int = 4096,

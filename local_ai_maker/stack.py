@@ -4,6 +4,7 @@ Informative only: nothing is ever updated automatically.
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -31,8 +32,10 @@ def parse_llama_build(text: str) -> str:
 
 
 def _run(cmd: list[str], cwd: str | None = None) -> str:
+    # git must read the repository in `cwd`, never one named by the caller's GIT_DIR (a git hook sets it)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=20, cwd=cwd)
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=20, cwd=cwd, env=env)
     except (OSError, subprocess.SubprocessError):
         return ""
     return (out.stdout + out.stderr).strip() if out.returncode == 0 else ""
