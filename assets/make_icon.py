@@ -4,6 +4,11 @@
     python assets/make_icon.py
 
 It writes local_ai_maker/web/icon.svg, local_ai_maker/web/icon.ico and installer/icon.ico.
+The icon of installer.exe itself is a Windows resource built from installer/icon.ico, committed as
+installer/rsrc_windows_amd64.syso (go build picks it up). Rebuild it after a new drawing:
+
+    go install github.com/tc-hib/go-winres@v0.3.3
+    cd installer && go-winres simply --icon icon.ico --manifest none --arch amd64
 """
 from __future__ import annotations
 
