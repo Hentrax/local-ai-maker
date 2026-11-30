@@ -33,7 +33,7 @@ code, pre { font-family: var(--mono); font-size: 13px; }
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px;
   padding: 12px 28px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -.01em; }
-.mark { width: 22px; height: 22px; border-radius: 7px; background: conic-gradient(from 210deg, var(--accent), #8b5cf6, var(--accent)); }
+.mark { width: 24px; height: 24px; display: block; }
 nav { display: flex; gap: 4px; }
 nav button { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 550;
   padding: 8px 14px; border-radius: 10px; cursor: pointer; }

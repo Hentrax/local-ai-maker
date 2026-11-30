@@ -98,13 +98,14 @@ func makeShortcut(l Layout, in *Installer) {
 			args[i] = `"` + a + `"`
 		}
 	}
+	icon := writeIcon(l)
 	lnk := filepath.Join(startMenuDir(), "Local AI Maker.lnk")
-	if err := createShortcut(lnk, target, strings.Join(args, " "), wd); err != nil {
+	if err := createShortcut(lnk, target, strings.Join(args, " "), wd, icon); err != nil {
 		ui.Warn("could not create the Start menu shortcut: %v", err)
 	} else {
 		ui.Say("Start menu shortcut: %s", lnk)
 	}
-	if err := setRegValues(laimAssociation(target, args)); err != nil {
+	if err := setRegValues(laimAssociation(target, args, icon)); err != nil {
 		ui.Warn("could not associate .laim files with Local AI Maker: %v", err)
 		return
 	}
@@ -119,16 +120,20 @@ type regValue struct{ Key, Name, Value string }
 
 // laimAssociation is what makes a double-click on a .laim file open it in Local AI Maker: written
 // for the current user only (HKCU\Software\Classes), so no administrator rights are needed.
-// `args` are already quoted where needed, as for the shortcut.
-func laimAssociation(target string, args []string) []regValue {
+// `args` are already quoted where needed, as for the shortcut; `icon` ("" = none) is what the files show.
+func laimAssociation(target string, args []string, icon string) []regValue {
 	command := `"` + target + `" ` + strings.Join(append(append([]string{}, args...), `"%1"`), " ")
 	classes := `Software\Classes\`
-	return []regValue{
+	values := []regValue{
 		{classes + ".laim", "", LaimProgID},
 		{classes + ".laim", "Content Type", "application/json"},
 		{classes + LaimProgID, "", "Local AI Maker template"},
 		{classes + LaimProgID + `\shell\open\command`, "", command},
 	}
+	if icon != "" {
+		values = append(values, regValue{classes + LaimProgID + `\DefaultIcon`, "", `"` + icon + `"`})
+	}
+	return values
 }
 
 // copySelf puts this installer next to the reader (<root>\installer.exe) so the application

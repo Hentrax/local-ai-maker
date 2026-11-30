@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sys
 import threading
+from pathlib import Path
 
 from . import procs
 from .app import State, create_app, open_at_launch
@@ -49,7 +50,7 @@ def main(argv: list[str] | None = None) -> None:
     api = Api()
     api.window = webview.create_window("Local AI Maker", f"http://127.0.0.1:{port}/",
                                        js_api=api, width=1100, height=800)
-    webview.start()
+    webview.start(icon=str(Path(__file__).with_name("web") / "icon.ico"))   # window and taskbar icon
     server.should_exit = True
 
 

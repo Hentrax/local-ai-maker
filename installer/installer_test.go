@@ -236,7 +236,8 @@ func TestVirtualMemoryWarning(t *testing.T) {
 }
 
 func TestLaimAssociation(t *testing.T) {
-	values := laimAssociation(`C:\Users\a b\local-ai-maker\pythonw.exe`, []string{"-m", "local_ai_maker"})
+	icon := `C:\Users\a b\local-ai-maker\local-ai-maker.ico`
+	values := laimAssociation(`C:\Users\a b\local-ai-maker\pythonw.exe`, []string{"-m", "local_ai_maker"}, icon)
 	got := map[string]string{}
 	for _, v := range values {
 		if !strings.HasPrefix(v.Key, `Software\Classes\`) {
@@ -250,6 +251,15 @@ func TestLaimAssociation(t *testing.T) {
 	want := `"C:\Users\a b\local-ai-maker\pythonw.exe" -m local_ai_maker "%1"`
 	if cmd := got[`Software\Classes\`+LaimProgID+`\shell\open\command|`]; cmd != want {
 		t.Fatalf("open command:\n got %s\nwant %s", cmd, want)
+	}
+	if got[`Software\Classes\`+LaimProgID+`\DefaultIcon|`] != `"`+icon+`"` {
+		t.Fatalf(".laim files must show the app icon: %v", got)
+	}
+	if len(laimAssociation("x", nil, "")) != 4 {
+		t.Fatalf("no icon on disk: no DefaultIcon")
+	}
+	if len(appIcon) == 0 {
+		t.Fatalf("the icon must be embedded in the installer")
 	}
 }
 
