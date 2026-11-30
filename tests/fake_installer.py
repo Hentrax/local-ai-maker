@@ -70,6 +70,7 @@ elif cmd == "install":
         emit(event="step_start", id=sid, title="Title " + sid, index=n, total=len(only))
         if sid == os.environ.get("FAKE_FAIL"):
             emit(event="error", id=sid, message="Download failed: connection reset", hint="Check your connection.")
+            time.sleep(float(os.environ.get("FAKE_LINGER") or 0))
             sys.exit(1)
         hold = os.environ.get("FAKE_HOLD", "")
         if hold.split(":")[0] == sid:

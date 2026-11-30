@@ -1,4 +1,5 @@
 import hashlib
+import os
 from pathlib import Path
 
 import pytest
@@ -51,6 +52,10 @@ def test_states(tmp_path):
     dest.write_bytes(b"x" * len(data))
     assert models.check_state(item, dest) == "corrupt"
     dest.write_bytes(data)
+    # same size, rewritten within the clock tick: Windows can keep the same mtime, so the sha cache
+    # would answer for the previous bytes. Move the mtime like a real download would.
+    st = dest.stat()
+    os.utime(dest, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
     assert models.check_state(item, dest) == "present"
 
 

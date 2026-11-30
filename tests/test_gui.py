@@ -142,7 +142,10 @@ def test_progress_while_running_has_bytes_speed_and_time_left(client, fake_insta
 
 
 def test_an_error_names_the_step_and_retry_resumes(client, fake_installer, monkeypatch):
+    """Retry pressed while installer.exe is still closing after its error must start a new run,
+    not answer "already running" and leave the error on screen."""
     monkeypatch.setenv("FAKE_FAIL", "comfyui-env")
+    monkeypatch.setenv("FAKE_LINGER", "1")
     client.get("/api/setup/status")
     client.post("/api/setup/install", json={})
     job = wait(client, "/api/setup/progress")
@@ -153,7 +156,8 @@ def test_an_error_names_the_step_and_retry_resumes(client, fake_installer, monke
     assert states["comfyui"] == "done" and states["comfyui-env"] == "error"
 
     monkeypatch.delenv("FAKE_FAIL")
-    assert client.post("/api/setup/install", json={}).json()["ok"]
+    monkeypatch.delenv("FAKE_LINGER")
+    assert client.post("/api/setup/install", json={}).json() == {"ok": True}
     assert wait(client, "/api/setup/progress")["state"] == "done"
 
 
