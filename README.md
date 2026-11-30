@@ -142,7 +142,8 @@ Settings and the log live in `%LOCALAPPDATA%\local-ai-maker\`.
 `local_ai_maker/` holds the reader. `shared/` is copied in from the author's pipeline (generated, never
 edited here) and provides the code that runs a template; until it is present, **Generate** says so.
 `assets/make_icon.py` draws the icon once and writes it as SVG (the page) and `.ico` (the window, the Start
-menu shortcut and `.laim` files): change the drawing there, never the generated files.
+menu shortcut and `.laim` files): change the drawing there, never the generated files. `installer.exe` gets the
+same icon from `installer/rsrc_windows_amd64.syso` (rebuilt with `go-winres`, see the script).
 
 ## License
 
