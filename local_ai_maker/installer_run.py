@@ -175,9 +175,20 @@ class Runner:
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
+    @property
+    def busy(self) -> bool:
+        """Running and not yet ended: after its last event the installer still takes a moment to close."""
+        with self.job.lock:
+            ended = self.job.state in ("done", "error", "stopped")
+        return self.running and not ended
+
     def start(self, argv: list[str], planned: list[dict], env_extra: dict | None = None) -> None:
-        if self.running:
+        if self.busy:
             return
+        if self.running:                       # the previous run has ended and is closing: let it close
+            self._thread.join(10)
+            if self.running:
+                return
         self.job.reset(planned)
         with self.job.lock:
             self.job.state, self.job.started = "running", time.time()

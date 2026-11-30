@@ -221,7 +221,7 @@ def create_app(state: State | None = None) -> FastAPI:
     @app.post("/api/setup/install")
     def setup_install():
         settings = _settings.load()
-        if state.install.running:
+        if state.install.busy:
             return {"ok": True, "already": True}
         built = setup.build(state.status, settings)
         if built["blocked"] and not setup.test_mode():
@@ -326,7 +326,7 @@ def create_app(state: State | None = None) -> FastAPI:
         bad = [p for p in settings.problems() if "models folder" in p or "GGUF" in p]
         if bad:
             raise HTTPException(400, {"message": bad[0], "action": "Set the folder in Settings."})
-        if state.fetch.running or state.progress.snapshot()["state"] == "running":
+        if state.fetch.busy or state.progress.snapshot()["state"] == "running":
             return {"ok": True, "already": True}
         token = _settings.get_hf_token()
         items = models.expand_items(state.doc)
