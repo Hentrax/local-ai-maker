@@ -72,15 +72,17 @@ func hideWindow(c *exec.Cmd) {
 }
 
 // createShortcut writes a .lnk in the user's Start menu folder (no registry).
-func createShortcut(lnk, target, args, workdir string) error {
+func createShortcut(lnk, target, args, workdir, icon string) error {
 	script := `$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LAM_LNK);` +
 		`$s.TargetPath=$env:LAM_TARGET;$s.Arguments=$env:LAM_ARGS;$s.WorkingDirectory=$env:LAM_DIR;` +
+		`if($env:LAM_ICON){$s.IconLocation=$env:LAM_ICON};` +
 		`$s.Description='Local AI Maker';$s.Save()`
 	if err := os.MkdirAll(filepath.Dir(lnk), 0o755); err != nil {
 		return err
 	}
 	c := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script)
-	c.Env = append(os.Environ(), "LAM_LNK="+lnk, "LAM_TARGET="+target, "LAM_ARGS="+args, "LAM_DIR="+workdir)
+	c.Env = append(os.Environ(), "LAM_LNK="+lnk, "LAM_TARGET="+target, "LAM_ARGS="+args, "LAM_DIR="+workdir,
+		"LAM_ICON="+icon)
 	hideWindow(c)
 	if out, err := c.CombinedOutput(); err != nil {
 		return &shortcutError{string(out), err}

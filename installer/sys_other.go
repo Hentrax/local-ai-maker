@@ -56,7 +56,7 @@ func freeDiskGB(path string) float64 {
 
 func hideWindow(c *exec.Cmd) {}
 
-func createShortcut(lnk, target, args, workdir string) error {
+func createShortcut(lnk, target, args, workdir, icon string) error {
 	return fmt.Errorf("shortcuts are only created on Windows")
 }
 
