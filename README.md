@@ -1,7 +1,7 @@
 # Local AI Maker
 
-> **Work in progress.** The reader opens templates and prepares your machine; the installer and
-> generation itself are not finished yet.
+> **First release (v0.1.0).** Tested on the author's machine; report anything that goes wrong in the
+> [issues](../../issues).
 
 Local AI Maker is a free, open-source (MIT) Windows program that opens a **template exported from the
 author's production pipeline**, installs everything the template needs, downloads its models, and
@@ -73,6 +73,10 @@ from the answer to the files.
 Machine mode: `installer.exe install|fetch|status --json` prints one JSON event per line on stdout
 (`step_start`, `progress`, `log`, `step_done`, `step_skipped`, `error`, `done`; `status` prints one `status` object).
 This is what the application reads.
+
+**Making a release.** `python scripts/build_wheel.py <folder>` (Python 3.11+) builds the reader wheel with `shared/`
+copied inside the package and prints its sha256 and size; publish it as a release asset and write its URL, sha256 and
+size into `installer/stack.json` → `reader`. The CI then builds `installer.exe`, which is attached to the same release.
 
 The installer checks your machine first (Nvidia RTX 30 series or newer with 12 GB VRAM or more, a driver recent enough for
 CUDA 13, 32 GB RAM, 200 GB free disk; an RTX 30 card gets a warning, see Requirements) and stops with a readable message if it is not enough (`--force` is for development only; the application never uses it).

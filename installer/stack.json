@@ -18,9 +18,9 @@
   },
   "reader": {
     "version": "0.1.0",
-    "url": "",
-    "sha256": "",
-    "size": 0
+    "url": "https://github.com/Hentrax/local-ai-maker/releases/download/v0.1.0/local_ai_maker-0.1.0-py3-none-any.whl",
+    "sha256": "a0c8ae35d8b510de8ccd9d20d3ca9f39a275110051ff5824de2760413c7af94e",
+    "size": 241985
   },
   "comfyui": {
     "commit": "5f0d863aa0c52425ff27d48747bc45f9ab83c454",

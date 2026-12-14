@@ -9,7 +9,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-SHARED_DIR = Path(__file__).resolve().parent.parent / "shared"
+_HERE = Path(__file__).resolve().parent
+# From the repository: `shared/` next to the package. From a released wheel: the build copies it
+# inside the package (`local_ai_maker/shared`, see scripts/build_wheel.py).
+SHARED_DIR = (_HERE.parent / "shared") if (_HERE.parent / "shared").is_dir() else (_HERE / "shared")
 
 
 class SharedPackageMissing(RuntimeError):

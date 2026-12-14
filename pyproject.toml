@@ -31,7 +31,7 @@ local-ai-maker = "local_ai_maker.run:main"
 packages = ["local_ai_maker"]
 
 [tool.setuptools.package-data]
-local_ai_maker = ["web/*"]
+local_ai_maker = ["web/*", "shared/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
