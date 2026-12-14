@@ -65,6 +65,19 @@ def compose_size(megapixels: float = 4.0, step: int = 32) -> tuple[int, int]:
             max(step, int(round(height / step)) * step))
 
 
+def ensure_neutral_start(path: str) -> str:
+    """Image de départ d'un clip SANS première image (ref2v pur, `histoire.studio.first_frame`) : un aplat
+    gris à la taille vidéo. Le workflow n'en tire que la TAILLE de la vidéo (`GetImageSize`) ; elle n'est pas
+    une référence H3. Écrite une fois : un fichier déjà là est gardé. Rend `path`."""
+    if os.path.isfile(path):
+        return path
+    from PIL import Image
+
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    Image.new("RGB", size_for("post_video"), (128, 128, 128)).save(path)
+    return path
+
+
 def video_ratio() -> float:
     """Ratio largeur/hauteur attendu par les modèles vidéo (VIDEO_WIDTH/VIDEO_HEIGHT).
 

@@ -508,7 +508,8 @@ def build_story_schema(prompt_fields: dict, content_type: str,
                        chain: bool = False, priority_grid: str = "",
                        slide_count: int | None = None,
                        source_followup: bool = False,
-                       photos: bool = False, hole_spec: dict | None = None) -> dict:
+                       photos: bool = False, hole_spec: dict | None = None,
+                       studio_post: bool = False) -> dict:
     """JSON Schema du structured output, précédé du contrôle des sources d'un sujet
     quand il en a au moins deux, ou au moins une dans un suivi (`source_followup`,
     §5.21 T14) — EN TÊTE : la grammaire fait écrire les
@@ -516,8 +517,10 @@ def build_story_schema(prompt_fields: dict, content_type: str,
     `priority_grid` non vide : note 1-5 en fin de schéma (§5.5 S8).
     `slide_count` : nombre EXACT de slides d'un carrousel (1 = « 🖼️ Photo seule »), None = libre.
     `photos` : carrousel d'une scène du Studio Histoire, dont chaque slide porte `photo`, pas `image_prompt`.
-    `hole_spec` (`generation/holes.spec`) : textes à trous — `holes` en tête, sans les champs que le code assemble."""
-    schema = _format_schema(prompt_fields, content_type, scene_count, chain, slide_count, photos)
+    `hole_spec` (`generation/holes.spec`) : textes à trous — `holes` en tête, sans les champs que le code assemble.
+    `studio_post` : vidéo du Studio dont seul le TEXTE de la publication est demandé — pas de `scenes` (vidéo du
+    Studio Histoire, `generate_posts`, et banc des fusions, variante P)."""
+    schema = _format_schema(prompt_fields, content_type, scene_count, chain, slide_count, photos, studio_post)
     schema = holes.shape_schema(schema, hole_spec, content_type)
     if (priority_grid or "").strip():
         schema = _with_priority(schema)
@@ -533,7 +536,7 @@ def build_story_schema(prompt_fields: dict, content_type: str,
 
 def _format_schema(prompt_fields: dict, content_type: str, scene_count: int = 1,
                    chain: bool = False, slide_count: int | None = None,
-                   photos: bool = False) -> dict:
+                   photos: bool = False, studio_post: bool = False) -> dict:
     """JSON Schema du structured output.
 
     - image    : {story, image_prompt} (+ music_prompt si actif)
@@ -547,13 +550,12 @@ def _format_schema(prompt_fields: dict, content_type: str, scene_count: int = 1,
     """
     if content_type == "video":
         count = max(1, min(int(scene_count), 10))
-        props = {
-            "story":  {"type": "string"},
-            "scenes": (_chain_scenes(count) if chain else
-                       _items_array(content_type, exact_count=count, include_video=True,
-                                    include_last="last_frame" in prompt_fields)),
-        }
-        required = ["story", "scenes"]
+        props = {"story": {"type": "string"}}
+        if not studio_post:
+            props["scenes"] = (_chain_scenes(count) if chain else
+                               _items_array(content_type, exact_count=count, include_video=True,
+                                            include_last="last_frame" in prompt_fields))
+        required = list(props)
         if "music" in prompt_fields:
             props["music_prompt"] = {"type": "string"}
             required.append("music_prompt")
@@ -665,6 +667,9 @@ def _field_block(spec, instruction: str, content_type: str, chain: bool = False,
     return block
 
 
+# Champs d'une vidéo qui vivent dans `scenes[]` : absents d'une publication `studio_post`.
+_SCENE_FIELD_KEYS = ("image", "last_frame", "video")
+
 ACCOUNT_RULE = ("Every post of this account follows what is written above; where the template "
                 "below says otherwise, the template wins.")
 
@@ -680,7 +685,7 @@ def build_prompt(main_prompt: str, prompt_fields: dict, content_type: str,
                  slide_count: int | None = None,
                  source_followup: bool = False, photos: bool = False,
                  account_text: str = "", hole_spec: dict | None = None,
-                 level_notes: dict | None = None) -> str:
+                 level_notes: dict | None = None, studio_post: bool = False) -> str:
     """Prompt agrégé final envoyé au LLM.
 
     Structure : {standard_instructions} + === CONTENT === {main_prompt} + === OUTPUT
@@ -698,6 +703,9 @@ def build_prompt(main_prompt: str, prompt_fields: dict, content_type: str,
     `level_notes` : {clé de champ : texte} des niveaux TYPE puis MODÈLE (`generation/prompt_levels.joined`,
     §5.2bis G17) — placés AVANT les notes du template dans les notes de chaque champ actif, avec ou
     sans textes à trous (source unique de cette injection).
+
+    `studio_post` (vidéo seulement) : seul le texte de la publication est demandé, sans `scenes` — ni leurs
+    champs (`image`, `last_frame`, `video`) dans OUTPUT FIELDS, ni dans `Shape:` (vidéo du Studio, et banc des fusions, variante P).
     """
     if level_notes:
         # La consigne par défaut d'un champ (celle d'une note vide) s'efface quand le type ou le modèle
@@ -729,6 +737,7 @@ def build_prompt(main_prompt: str, prompt_fields: dict, content_type: str,
     field_blocks = [
         _field_block(spec, prompt_fields[spec.key], content_type, chain, photos)
         for spec in FIELD_SPECS if spec.key in prompt_fields and spec.key not in hidden
+        and not (studio_post and content_type == "video" and spec.key in _SCENE_FIELD_KEYS)
     ]
     if hole_spec:
         names = {spec.key: _FIELD_NAMES.get((content_type, spec.key), f'"{spec.json_key}"')
@@ -738,7 +747,7 @@ def build_prompt(main_prompt: str, prompt_fields: dict, content_type: str,
         field_blocks.insert(0, holes.prompt_section(hole_spec, prompt_fields, names))
     parts = [standard_instructions.strip()]
     contract = _format_contract(content_type, is_scraping, allow_useless, is_photo,
-                                last_frame="last_frame" in prompt_fields, chain=chain,
+                                last_frame="last_frame" in prompt_fields and not studio_post, chain=chain,
                                 music_clip=music_clip, scene_count=scene_count,
                                 slide_count=slide_count, photos=photos)
     if contract:
@@ -763,7 +772,7 @@ def build_prompt(main_prompt: str, prompt_fields: dict, content_type: str,
         "Shape: " + _shape_hint(build_story_schema(prompt_fields, content_type, scene_count,
                                                    source_count if check else 0, chain,
                                                    priority_grid, slide_count,
-                                                   source_followup, photos, hole_spec)),
+                                                   source_followup, photos, hole_spec, studio_post)),
     ]
     if published_context:
         # Mode SUIVI. La composition reproduit à l'octet près celle qui a été

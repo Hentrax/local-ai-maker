@@ -1,5 +1,5 @@
 {
-  "program_commit": "364ab6fc4d00109a88b67b8c1a662c58e751fdaf",
+  "program_commit": "b0b6971cbf1c5bedf8bfbe294d2285bffaa270db",
   "files": [
     {
       "path": "config.py",
@@ -67,11 +67,11 @@
     },
     {
       "path": "generation/formats.py",
-      "sha256": "39b55e8ba68ca581acbf32d392868470855a1ef1c7d7fd24c77b5e9f28f3d02b"
+      "sha256": "089ec7547b1f9d79568421f8678c4d356424c3b0e7a0c8e5765ca2e544a13fe8"
     },
     {
       "path": "generation/holes.py",
-      "sha256": "a66a30931dcc73cf21e2559213ee2672ec49337dd3b2d6a47cf0dee27b5fe644"
+      "sha256": "ae494c19689008d2a07aa16c019c4b20940d35158e23aab8797b78c511b257c0"
     },
     {
       "path": "generation/image_core.py",
@@ -87,23 +87,23 @@
     },
     {
       "path": "generation/prompt_builder.py",
-      "sha256": "c807648499dbaaafc74e2c652346d5a84ee2c3213a68ebb9650fe045a9658b3d"
+      "sha256": "9cd7ef9dcdf5f24964384b9aa530524d132815fe215955450f89320ba9fcc33f"
     },
     {
       "path": "generation/prompt_fields.py",
-      "sha256": "5dcd4bab5e63e15d26d1cdca8eecf91f9beed3882354d3ed2ba7d465afcbe786"
+      "sha256": "9917fe54635139aa188f2396a6698af4d6c941f5a085feb7de3732b1e195875f"
     },
     {
       "path": "generation/prompt_levels.py",
-      "sha256": "cb95e7602790b7cdc04d6ef1f8aa5cf59d2350de153f25eb642f904f9bb01890"
+      "sha256": "09454bdbac2a8f4066ba4373d9d0255630c4a369ab2bb5d070ec7eb5ecc30ed2"
     },
     {
       "path": "generation/publication_plan.py",
-      "sha256": "d6dc8a2642436fdeb6de2dac01df8e9ea71a9de6516e475d597ee24327512cd8"
+      "sha256": "856afb22248c055f8dc9daaf50ef5657d85c4571b9499e4c999baf0fc92f9411"
     },
     {
       "path": "generation/publication_writer.py",
-      "sha256": "0b34da53c80bd57a6ce0e4fbda68d0d3b23859a1455d019e282db0476ba394d6"
+      "sha256": "c3a5b9be3c58ac7c8ae4eabc949bbb49c1b56b356d3b2c95e950bebbdc2c7650"
     },
     {
       "path": "generation/slide_render.py",
@@ -111,7 +111,7 @@
     },
     {
       "path": "generation/template_catalog.py",
-      "sha256": "e9d6f4ed9467bb0d842dd704df265d19064f5bd00e76cf7d3c1fc2602c2ed512"
+      "sha256": "b082f704b9e886b23d9e220571e66c3ababf538a8c783effe3b4fae567323b9f"
     },
     {
       "path": "generation/video_assembly.py",
@@ -119,7 +119,7 @@
     },
     {
       "path": "generation/video_core.py",
-      "sha256": "7ef5b3e2caa128424a7443983213dd5ba865cee6cd5bcbaf665dc594ec77ee1f"
+      "sha256": "342a0767f19893d81a3a47b09938aec8f61bd217d81889e3fa588604e0cea0b5"
     },
     {
       "path": "generation/video_loop.py",

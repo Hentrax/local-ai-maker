@@ -169,7 +169,9 @@ DEFAULT_IMAGE_INSTRUCTION_REEL = (
 # portrait au bout du travelling). Seul le texte les relie — et MiniMax le chemin.
 # « chain » : N arrêts, N+1 images — chaque scène après la première DÉMARRE sur la
 # dernière image de la précédente (le même fichier), d'où des clips qui s'enchaînent.
-VIDEO_KEYFRAMES = ("first", "first_last", "chain")
+# « last » : dernière image SEULE (H3 L2VA, une scène) — l'image du post (`image_XXX.png`) n'est plus
+# le départ de la vidéo mais son arrivée, le modèle invente le début ; pas de champ `last_frame`.
+VIDEO_KEYFRAMES = ("first", "first_last", "chain", "last")
 # Marqueur du `LoadImage` relié à `last_frame` dans les workflows vidéo `*_flf`.
 # Ici et non dans `generation/video` : l'éditeur de template le lit aussi.
 LAST_IMAGE_PLACEHOLDER = "LAST_IMAGE_PLACEHOLDER"
@@ -198,12 +200,26 @@ def uses_last_frame(tpl: dict) -> bool:
     return video_keyframes_of(tpl) in ("first_last", "chain")
 
 
+def is_last_only(tpl: dict | None) -> bool:
+    """Mode « dernière image seule » : l'image du post est l'ARRIVÉE de la vidéo (une scène)."""
+    return video_keyframes_of(tpl or {}) == "last"
+
+
 def scenes_use_last_frame(story: dict) -> bool:
     """Une publication Vidéo a-t-elle des scènes à dernière image ? Lu sur ses scènes
     (`last_image_prompt`, comme la cascade et la reprise) : le story JSON n'écrit
     `video_keyframes` qu'en mode chaîne. Décide du dossier de ses workflows vidéo."""
     return any((scene.get("last_image_prompt") or "").strip()
                for scene in (story.get("scenes") or []) if isinstance(scene, dict))
+
+
+def story_video_mode(story: dict) -> str:
+    """Mode d'images-clés d'une publication Vidéo, relu de son story JSON : "last" (marqué
+    `video_keyframes`), "first_last" (scènes à dernière image, chaîne comprise) ou "first". Décide du
+    dossier de ses workflows vidéo (`models.registry.workflows.video_workflows_for`)."""
+    if story.get("video_keyframes") == "last":
+        return "last"
+    return "first_last" if scenes_use_last_frame(story) else "first"
 
 
 def is_chain(tpl: dict) -> bool:
@@ -214,7 +230,7 @@ def is_chain(tpl: dict) -> bool:
 # Structure d'une vidéo telle que l'éditeur la propose : UN choix, là où le template
 # stocke deux réglages (`video_keyframes`, `video_scene_count`) dont toutes les
 # combinaisons n'ont pas de sens. Dérivée, jamais stockée.
-VIDEO_STRUCTURES = ("single", "first_last", "chain", "scenes", "music")
+VIDEO_STRUCTURES = ("single", "first_last", "last", "chain", "scenes", "music")
 
 
 def _scene_count(value, low: int = 1) -> int:
@@ -234,6 +250,8 @@ def video_structure_of(tpl: dict) -> str:
         return "chain"
     if _scene_count(tpl.get("video_scene_count")) > 1:
         return "scenes"
+    if is_last_only(tpl):
+        return "last"
     return "first_last" if uses_last_frame(tpl) else "single"
 
 
@@ -272,7 +290,11 @@ def carousel_anim_settings(tpl: dict | None) -> dict:
 def inject_image_prompt(tpl: dict | None) -> bool:
     """Le prompt de l'image est-il ajouté au prompt vidéo d'une animation d'image ?
     Coche `video_inject_image_prompt` du template, ABSENTE = oui (les templates
-    et publications écrits avant elle l'ont donc activée)."""
+    et publications écrits avant elle l'ont donc activée). Jamais en mode « dernière image seule »
+    (`video_keyframes = "last"`) : le prompt de l'image décrit l'ARRIVÉE, devant le prompt vidéo il
+    ferait commencer H3 au plan final."""
+    if is_last_only(tpl):
+        return False
     return bool((tpl or {}).get("video_inject_image_prompt", True))
 
 
@@ -322,6 +344,8 @@ def keyframes_from_structure(structure: str, count=1, scenes_last: bool = False)
         return "chain", _scene_count(count, 2)
     if structure == "scenes":
         return ("first_last" if scenes_last else "first"), _scene_count(count, 2)
+    if structure == "last":
+        return "last", 1
     if structure == "music":
         # Un plan par tranche de l'extrait (`music_clip.plan_count`), un seul suffit.
         return "first", _scene_count(count, 1)

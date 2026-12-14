@@ -11,7 +11,8 @@ La STRUCTURE d'un template (ce dont les textes dépendent) :
   carousel : `carousel_text_overlay` (fait naître le texte `slide_text`), `carousel_animate_first`
              (la première slide est animée : exige `video_model`, dossier `models/video/`) ;
   video    : `video_scene_count` (1 à 4), `video_keyframes` ("first", "first_last" — fait naître
-             `last_frame` —, "chain" — au moins 2 scènes), `video_model` (dossier de son mode d'images-clés).
+             `last_frame` —, "chain" — au moins 2 scènes —, "last" — dernière image seule, UNE scène : l'image du post est l'arrivée
+             de la vidéo), `video_model` (dossier de son mode d'images-clés).
 Le reel, le clip musical et le Studio Histoire restent hors périmètre (comme pour les textes à trous).
 Les AUTRES options (`image_model`, `music`, `video_loop`, `gen_video_karaoke`) ne changent aucun texte.
 `music` est UN choix sans modèle (« Aucune », « Musique générée », « Musique de la vidéo (MiniMax H3) ») qui
@@ -55,7 +56,8 @@ NODES = [
     {"key": "video_keyframes", "label": "Images-clés", "formats": ["video"], "structural": True,
      "meaning": "how each scene is anchored: \"first\" = the clip starts from one image; \"first_last\" = "
                 "from a first image to a last image; \"chain\" = each scene starts where the previous one "
-                "stopped (at least 2 scenes)"},
+                "stopped (at least 2 scenes); \"last\" = the clip arrives on one image (the post's image is its LAST "
+                "frame, the video model invents the start; one scene only)"},
     {"key": "video_model", "label": "Modèle vidéo", "formats": ["carousel", "video"], "structural": True,
      "screen": False,
      "meaning": "the video model that animates the clips (its folder depends on the keyframes mode)"},
@@ -80,7 +82,8 @@ _BY_KEY = {n["key"]: n for n in NODES}
 VALUE_LABELS = {
     "content_type": {"story": "Image", "carousel": "Carousel", "video": "Vidéo"},
     "video_keyframes": {"first": "Une image de départ", "first_last": "Première et dernière image",
-                        "chain": "Chaîne (chaque scène reprend où la précédente finit)"},
+                        "chain": "Chaîne (chaque scène reprend où la précédente finit)",
+                        "last": "Une image d'arrivée"},
     "video_loop": {"": "Aucune", "crossfade": "Fondu enchaîné", "pingpong": "Aller-retour"},
     "music": {"": "Aucune", "generated": "Musique générée", "__minimax__": "Musique de la vidéo (MiniMax H3)"},
 }
@@ -197,18 +200,19 @@ def model_family(kind: str, model: str, folder: str | None = None) -> str:
 # ── Workflows installés ────────────────────────────────────────────────────────
 
 def installed_models() -> dict:
-    """{"image", "video", "video_flf", "music"} : workflows installés (et modèles de musique, par id).
+    """{"image", "video", "video_flf", "video_l2v", "music"} : workflows installés (et modèles de musique, par id).
     L'image sans les workflows qui chargent le LoRA d'un personnage (comptes Histoire) ; la vidéo jamais de
     `models/ref2v/` (Studio et clip)."""
     from models.registry.music import list_music_models
     from models.registry.workflows import character_lora, image_workflows, video_workflows_for
     return {"image": sorted(n for n in image_workflows() if not character_lora(n)),
-            "video": list(video_workflows_for(False)), "video_flf": list(video_workflows_for(True)),
+            "video": list(video_workflows_for("first")), "video_flf": list(video_workflows_for("first_last")),
+            "video_l2v": list(video_workflows_for("last")),
             "music": [m["id"] for m in list_music_models()]}
 
 
 def _models(models: dict | None) -> dict:
-    return installed_models() if models is None else {"image": [], "video": [], "video_flf": [], "music": [],
+    return installed_models() if models is None else {"image": [], "video": [], "video_flf": [], "video_l2v": [], "music": [],
                                                       **models}
 
 
@@ -335,7 +339,8 @@ def required_fields(structure: dict) -> list[str]:
     return enabled_field_keys(apply_structure({}, structure))
 
 
-_KEYFRAMES_SHORT = {"first": "première image", "first_last": "première et dernière image", "chain": "chaîne"}
+_KEYFRAMES_SHORT = {"first": "première image", "first_last": "première et dernière image", "chain": "chaîne",
+                   "last": "dernière image seule"}
 
 
 def structure_summary(tpl: dict) -> str:
@@ -391,15 +396,17 @@ def editor_blocks() -> list[str]:
 
 def video_models_for(structure: dict, models: dict | None = None) -> list[str]:
     """Workflows vidéo proposables pour cette structure : le dossier des images-clés d'une vidéo (première
-    + dernière image : `video_flf`), `models/video/` pour une vidéo à une image et pour la première slide
+    + dernière image : `video_flf` ; dernière image seule : `video_l2v`), `models/video/` pour une vidéo à une image et pour la première slide
     animée d'un carousel ; [] pour un story."""
     m = _models(models)
     ct = structure.get("content_type")
     if ct == "carousel":
         return list(m["video"])
     if ct == "video":
-        return list(m["video_flf"] if uses_last_frame({"video_keyframes": structure.get("video_keyframes")})
-                    else m["video"])
+        mode = structure.get("video_keyframes")
+        if mode == "last":
+            return list(m.get("video_l2v", []))
+        return list(m["video_flf"] if uses_last_frame({"video_keyframes": mode}) else m["video"])
     return []
 
 
@@ -431,6 +438,9 @@ def correct(structure: dict, *, models: dict | None = None, fallback: dict | Non
         if mode == "chain" and n < 2:
             n = 2
             notes.append("une chaîne demande au moins 2 scènes : 2 scènes.")
+        if mode == "last" and n > 1:
+            n = 1
+            notes.append("une dernière image seule n'a qu'une scène : 1 scène.")
         out["video_scene_count"], out["video_keyframes"] = n, mode
     if ct == "video" or (ct == "carousel" and out["carousel_animate_first"]):
         allowed = video_models_for(out, m)
@@ -438,7 +448,9 @@ def correct(structure: dict, *, models: dict | None = None, fallback: dict | Non
         if chosen not in allowed:
             old = str(fallback.get("video_model") or "")
             pick = old if old in allowed else (allowed[0] if allowed else "")
-            folder = ("models/video_flf/" if ct == "video" and uses_last_frame(out) else "models/video/")
+            folder = ("models/video_l2v/" if ct == "video" and out.get("video_keyframes") == "last"
+                      else "models/video_flf/" if ct == "video" and uses_last_frame(out)
+                      else "models/video/")
             notes.append(f"modèle vidéo « {chosen} » absent de {folder} : « {pick} » gardé."
                          if pick else f"aucun workflow vidéo installé dans {folder}.")
             chosen = pick
@@ -487,7 +499,8 @@ def tree(models: dict | None = None) -> list[dict]:
             item["values"] = list(VIDEO_KEYFRAMES)
         elif key == "video_model":
             item["values"] = {"carousel": list(m["video"]), "video:first": list(m["video"]),
-                              "video:first_last": list(m["video_flf"])}
+                              "video:first_last": list(m["video_flf"]),
+                              "video:last": list(m.get("video_l2v", []))}
             item["when"] = "carousel: only when carousel_animate_first is true"
         elif key == "image_model":
             item["values"] = list(m["image"])
@@ -635,7 +648,7 @@ def tree_steps(choices: dict | None, models: dict | None = None, templates: list
         structure["carousel_animate_first"] = add("carousel_animate_first", [True, False], False, True)
     elif ct == "video":
         n = add("video_scene_count", range(1, MAX_SCENES + 1), 1, True)
-        modes = [k for k in VIDEO_KEYFRAMES if k != "chain" or n >= 2]
+        modes = [k for k in VIDEO_KEYFRAMES if (k != "chain" or n >= 2) and (k != "last" or n == 1)]
         structure["video_scene_count"] = n
         structure["video_keyframes"] = add("video_keyframes", modes, "first", True)
     full, _ = correct(structure, models=m)

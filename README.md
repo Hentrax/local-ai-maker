@@ -56,6 +56,10 @@ no token, no account password and no path from the author's machine (the export 
 Every model file is checked against its sha256 after download, so a template always runs on the exact weights it
 was tested with.
 
+**Full reference:** [docs/laim-format.md](docs/laim-format.md) — every key of the template, texts with holes, the
+levels of instructions, how the prompt and the schema are assembled, the markers a workflow carries, and the steps
+from the answer to the files.
+
 ## Install
 
 1. Download `installer.exe` from the [releases](../../releases) page.

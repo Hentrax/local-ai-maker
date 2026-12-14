@@ -105,7 +105,7 @@ class PublicationWriter:
                  allow_useless=True, published_context="", scene_context="",
                  is_photo=False, video_scene_count=1, slide_count=None, chain=False,
                  photos=False, music_clip=False, carousel_text_overlay=True,
-                 text_optional=False, text_only=False):
+                 text_optional=False, text_only=False, studio_post=False):
         self.prompt_fields = prompt_fields
         self.content_type = content_type
         self.gen_carousel = content_type == "carousel"
@@ -120,19 +120,20 @@ class PublicationWriter:
         self.carousel_text_overlay = carousel_text_overlay
         self.text_optional = text_optional
         self.text_only = text_only
+        self.studio_post = studio_post
         self._prompt_args = dict(
             is_scraping=is_scraping, news_context=news_context,
             allow_useless=allow_useless, published_context=published_context,
             scene_context=scene_context, is_photo=is_photo,
             scene_count=video_scene_count, chain=chain, slide_count=slide_count,
             photos=photos, music_clip=music_clip, account_text=account_text,
-            hole_spec=hole_spec, level_notes=level_notes)
+            hole_spec=hole_spec, level_notes=level_notes, studio_post=studio_post)
         self.schema = build_story_schema(
             prompt_fields, content_type, video_scene_count,
             check["source_count"] if check["source_theme"] else 0,
             chain=chain, priority_grid=grid, slide_count=slide_count,
             source_followup=check["source_followup"], photos=photos,
-            hole_spec=hole_spec)
+            hole_spec=hole_spec, studio_post=studio_post)
 
     def prompt(self, recent_context=""):
         # `base_prompt` (ancien « contexte » du template, supprimé le 23/11/2026) n'est plus envoyé.
@@ -247,8 +248,10 @@ class PublicationWriter:
                     if _verdict(story_val):
                         _log("INFO", f"Vidéo {i} : story='{_verdict(story_val)}' — pas de post.")
                         break
-                    if not _validate_items(parsed, "scenes", "Vidéo", attempt, "video",
-                                           exact_count=self.video_scene_count, chain=self.chain):
+                    # Vidéo du Studio : ses plans sont déjà décidés, le LLM n'en écrit aucun.
+                    if not self.studio_post and not _validate_items(
+                            parsed, "scenes", "Vidéo", attempt, "video",
+                            exact_count=self.video_scene_count, chain=self.chain):
                         parsed = None
                         continue
                     # Une sortie coupée est un JSON incomplet, déjà relancé par
@@ -257,7 +260,8 @@ class PublicationWriter:
                         _log("WARN", f"Vidéo tentative {attempt + 1}/{MAX_RETRIES} — légende vide")
                         parsed = None
                         continue
-                    _log("OK", f"Vidéo {position}/{total} — {len(parsed['scenes'])} scène(s)")
+                    _log("OK", f"Vidéo {position}/{total} — "
+                               + ("texte seul" if self.studio_post else f"{len(parsed['scenes'])} scène(s)"))
                     break
                 else:
                     story_val = parsed.get("story", "")

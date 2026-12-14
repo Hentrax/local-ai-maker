@@ -69,7 +69,7 @@ def steps(tpl: dict) -> list[dict]:
         if music_clip_of(tpl):
             raise UnsupportedFormat("clip musical hors v1.")
         if video_keyframes_of(tpl) != "first":
-            raise UnsupportedFormat("images-clés / mode chaîne hors v1.")
+            raise UnsupportedFormat("images-clés (début + fin, chaîne, image d'arrivée) hors v1.")
         if int(tpl.get("video_scene_count", 1) or 1) > 1:
             raise UnsupportedFormat("vidéo à plusieurs scènes hors v1.")
         if tpl.get("gen_video_karaoke"):

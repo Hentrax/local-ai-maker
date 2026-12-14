@@ -177,7 +177,7 @@ def validate(tpl: dict, mode: str = "") -> tuple[list[str], list[str]]:
             for key in texts:
                 if key not in _KEYS[ct]:
                     errors.append(f"les textes à trous ne sont pas encore pris en charge pour le champ « {key} ».")
-        if ct == "video" and "last_frame" in texts and video_keyframes_of(tpl) == "first":
+        if ct == "video" and "last_frame" in texts and video_keyframes_of(tpl) in ("first", "last"):
             warnings.append("le texte de « last_frame » est ignoré : ce template n'a pas de dernière image "
                             "(images-clés).")
         for key, text in texts.items():

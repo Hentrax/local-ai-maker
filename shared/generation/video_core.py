@@ -253,16 +253,19 @@ def drop_unused_audio(workflow: dict) -> int:
 
 def workflow_dir_for(prog_path: str, model: str, last_frame: bool) -> str:
     """Dossier du workflow vidéo `model` : `models/video_flf/` (première + dernière image),
-    sinon `models/video/`, avec repli sur `models/ref2v/` pour un workflow ref2v H3 (Studio, clip
+    sinon `models/video/`, avec repli sur `models/video_l2v/` (dernière image seule) puis `models/ref2v/` pour un workflow ref2v H3 (Studio, clip
     musical, Trend — décision utilisateur du 05/11/2026). Introuvable : `models/video/`, d'où
     la même erreur qu'avant."""
     if last_frame:
         return os.path.join(prog_path, "models", "video_flf")
     video_dir = os.path.join(prog_path, "models", "video")
     if not os.path.isfile(os.path.join(video_dir, f"{model}.json")):
-        ref2v_dir = os.path.join(prog_path, "models", "ref2v")
-        if os.path.isfile(os.path.join(ref2v_dir, f"{model}.json")):
-            return ref2v_dir
+        # `models/video_l2v/` : dernière image seule (`video_keyframes = "last"`), l'image du post
+        # est son unique entrée (`INPUT_IMAGE_PLACEHOLDER`) — pas de dernière image à fournir.
+        for folder in ("video_l2v", "ref2v"):
+            other = os.path.join(prog_path, "models", folder)
+            if os.path.isfile(os.path.join(other, f"{model}.json")):
+                return other
     return video_dir
 
 

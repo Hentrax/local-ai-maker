@@ -71,6 +71,9 @@ def type_nodes(tpl: dict) -> list[tuple[str, str]]:
     if ct == "carousel":
         return [("carousel", "image")]
     mode = st["video_keyframes"]
+    if mode == "last":
+        # Dernière image seule : l'image du post est l'ARRIVÉE de la vidéo (une scène, jamais de chaîne).
+        return [("closing_frame", "image"), ("video", "video"), ("last", "video")]
     out = [("opening_frame", "image"), ("video", "video")]
     if st["video_scene_count"] >= 2:
         out.append(("multi_scene", "video"))
@@ -171,8 +174,9 @@ def merge_notes(level: str, notes: str) -> str:
 # ── Lecture et écriture depuis 🧠 Services (G17) ───────────────────────────────
 
 _TARGETS = {"image": "prompt d'image", "video": "prompt vidéo", "last_frame": "dernière image"}
-_NODE_FIELDS = {"photo": "image", "opening_frame": "image", "carousel": "image", "video": "video",
-                "multi_scene": "video", "first_last": "last_frame", "chain": "video"}
+_NODE_FIELDS = {"photo": "image", "opening_frame": "image", "closing_frame": "image", "carousel": "image",
+                "video": "video", "multi_scene": "video", "first_last": "last_frame", "chain": "video",
+                "last": "video"}
 
 
 def _type_label(node: str) -> str:
@@ -180,10 +184,12 @@ def _type_label(node: str) -> str:
         return catalog.value_label("content_type", "story")
     if node in ("carousel", "video"):
         return catalog.value_label("content_type", node)
-    if node in ("first_last", "chain"):
+    if node in ("first_last", "chain", "last"):
         return catalog.value_label("video_keyframes", node)
     if node == "opening_frame":
         return "Première image d'une vidéo"
+    if node == "closing_frame":
+        return "Image d'arrivée d'une vidéo"
     return "Plusieurs scènes"          # multi_scene
 
 
