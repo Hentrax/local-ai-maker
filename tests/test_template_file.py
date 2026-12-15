@@ -24,10 +24,10 @@ def test_newer_minor_accepted(sample_doc):
 
 
 def test_reader_min_refused(sample_doc):
-    sample_doc["requires"]["reader_min"] = "0.2.0"
+    sample_doc["requires"]["reader_min"] = "0.3.0"
     with pytest.raises(tf.TemplateError) as e:
-        tf.check_compat(sample_doc, reader_version="0.1.0")
-    assert "0.2.0" in str(e.value) and e.value.action
+        tf.check_compat(sample_doc, reader_version="0.2.0")
+    assert "0.3.0" in str(e.value) and e.value.action
 
 
 def test_reader_min_equal_ok(sample_doc):

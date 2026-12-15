@@ -25,6 +25,11 @@ ComfyUI, montage with ffmpeg. You get the files and the caption.
 - **It never posts to any social network.** It only writes files.
 - It never updates anything without you asking: when a template needs a newer stack, it tells you and
   updates only when you click (the previous stack is kept until the new one has generated once).
+  It does **tell you** when something newer exists: at most once a day it reads the latest release of
+  Local AI Maker on GitHub and the public template index (`hentrax.github.io/local_ai/templates/index.json`),
+  and shows a banner when a newer application, or a newer version of a template you opened, is available,
+  with a link. Nothing is downloaded or installed. Turn it off in **Settings** (the check box about updates);
+  **Check for updates** there checks on demand. If the network is down, it stays silent.
 - Already have ComfyUI or llama.cpp? You can point Settings to your own installation instead.
 
 ## The `.laim` template format
@@ -144,6 +149,21 @@ python -m venv .venv
 ```
 
 Settings and the log live in `%LOCALAPPDATA%\local-ai-maker\`.
+
+## For developers: keeping old templates readable
+
+A template that was published once must open for ever. The rule:
+
+- **Every published version of the format keeps its fixture for ever** in `tests/fixtures/`
+  (`format_1_0.laim`, `format_1_1.laim`, ...: minimal but complete, no real weight).
+  `tests/test_format_compat.py` opens each one with the current reader, lists its models and prepares
+  the launch of its LLM. Never edit a fixture to make a test pass: fix the reader. A new version of the
+  format adds its own fixture in the same commit.
+- **A format change is a minor version** (`1.0` -> `1.1`) when an older reader can ignore the new key;
+  otherwise `requires.reader_min` goes up (and a change an older reader cannot ignore at all is a major
+  version). A reader refuses a newer major, accepts any minor.
+- **Never make a published template unreadable by a new reader.** Removing or renaming a key means
+  keeping the old reading path next to the new one.
 
 ## Layout
 

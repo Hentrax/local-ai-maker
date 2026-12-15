@@ -5,14 +5,18 @@ source. This page describes every key, then how a reader turns the file into a p
 a publication. The code that does it is in `shared/` (copied from the author's pipeline): when this page and that
 code disagree, the code is right.
 
-Format version **1.0**. A reader refuses a file whose **major** version is newer than its own; a newer minor
-version only adds keys a reader may ignore.
+Format version **1.1**. A reader refuses a file whose **major** version is newer than its own; a newer minor
+version only adds keys a reader may ignore (or raises `requires.reader_min` when a reader could not).
+
+- **1.0** — the first version.
+- **1.1** — `llm.gguf.parts`: a GGUF split in several files (see `llm`). Requires reader 0.2.0. A 1.0 file has
+  no `parts` and is still read as before.
 
 ## Top level
 
 | Key | Type | What it holds |
 |---|---|---|
-| `format_version` | string | `"1.0"` |
+| `format_version` | string | `"1.0"` or `"1.1"` |
 | `name` | string | the template's name |
 | `description` | string | what it makes, for people (may be empty) |
 | `content_type` | string | `story` (one image), `carousel` or `video` — `story` is the historical name of the image format, not an Instagram Story |
@@ -181,14 +185,21 @@ size and sha256) instead of one file.
   "ctx": 102400 }
 ```
 
+**Split GGUF (format 1.1).** A model published as `name-00001-of-00002.gguf`, `name-00002-of-00002.gguf`... is
+described by `gguf` for its **first part** (the file llama-server loads, with the usual keys) plus `parts`: the
+ordered list of **all** the parts, first included, each `{ "file", "hf_repo", "hf_path", "url", "sha256", "size" }`.
+The reader downloads every part into the same folder (resumable, sha256 checked like any weight), counts all their
+sizes in the disk needed and in the list of models, and gives llama-server the path of the first part, which finds
+the others next to it. A 1.0 file has no `parts`.
+
 ## `custom_nodes`, `requires`
 
 `custom_nodes`: `[{ "repo", "commit" }]` — install each repository at its commit into `ComfyUI/custom_nodes`.
 
 ```
 "requires": {
-  "format_version": "1.0",
-  "reader_min": "0.1.0",
+  "format_version": "1.1",
+  "reader_min": "0.2.0",
   "stack": { "comfyui": "<commit>", "llamacpp": "<build>",
              "comfyui_args": [ … ], "custom_nodes": [ … ] },
   "hardware": { "gpu": "nvidia", "vram_gb": 12, "ram_gb": 32, "disk_gb": 75.8 }

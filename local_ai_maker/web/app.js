@@ -568,6 +568,7 @@ const FIELDS = [
   ["gguf_dir", "GGUF models folder", "folder"], ["ffmpeg", "ffmpeg.exe", "file"],
   ["output_dir", "Output folder", "folder"], ["comfy_port", "ComfyUI port (only used to reuse an open instance)", "number"],
   ["reuse_comfy", "Reuse a ComfyUI that is already open on that port", "check"],
+  ["check_updates", "Tell me when a newer Local AI Maker or a newer version of a template is available (checked at most once a day; nothing is downloaded or installed)", "check"],
   ["hf_token", "Hugging Face token (optional, for gated models; kept in the system keyring)", "password"],
 ];
 async function loadSettings() {
@@ -585,7 +586,8 @@ async function loadSettings() {
   const info = h("span", { class: "muted", id: "settings-info" });
   v.replaceChildren(h("div", { class: "head" }, h("h1", { id: "h-settings", text: "Settings" })),
     h("div", { class: "card" }, own, ...rows,
-      h("div", { class: "row" }, btn("Save", { class: "primary", onclick: () => saveSettings(info) }, "check"), info)));
+      h("div", { class: "row" }, btn("Save", { class: "primary", onclick: () => saveSettings(info) }, "check"),
+        btn("Check for updates", { onclick: () => checkUpdates(info) }), info)));
 }
 async function saveSettings(info) {
   const body = {};
@@ -603,6 +605,28 @@ async function saveSettings(info) {
     const st = await api("/api/setup/status");
     lockNav(st.mode === "installer" && st.needs_setup);
   } catch (e) { banner(e.message); }
+}
+
+// ================= UPDATES (notifications only: nothing is downloaded or installed) =================
+function showUpdates(u) {
+  const box = $("updates"), lines = [];
+  if (u.app) lines.push(h("div", null, `Local AI Maker ${u.app.version} is available`, u.app.url ? [" - ", h("a", { href: u.app.url, text: "see the release" })] : null));
+  for (const t of u.templates || []) {
+    lines.push(h("div", null, `A newer version of ${t.name} is available`, " - ", h("a", { href: t.url, text: "get it" }),
+      t.needs_reader_update ? " (update Local AI Maker first)" : null));
+  }
+  box.replaceChildren(...lines);
+  box.hidden = !lines.length;
+}
+async function loadUpdates() { try { showUpdates(await api("/api/updates")); } catch { /* silent */ } }
+async function checkUpdates(info) {
+  info.textContent = "Checking...";
+  try {
+    const u = await api("/api/updates/check", {});
+    showUpdates(u);
+    info.textContent = !u.ok ? "Could not reach the update server." :
+      (u.app || (u.templates || []).length) ? "Updates are shown at the top of the page." : "Everything is up to date.";
+  } catch { info.textContent = "Could not check."; }
 }
 
 // ================= JOURNAL =================
@@ -625,4 +649,5 @@ setInterval(() => { if (!$("view-log").hidden) loadLog(); }, 2000);
   try { st = await api("/api/setup/status"); } catch (e) { return banner(e.message); }
   lockNav(st.mode === "installer" && st.needs_setup);
   show("create");
+  loadUpdates();
 })();

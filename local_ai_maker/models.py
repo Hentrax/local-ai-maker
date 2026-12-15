@@ -72,6 +72,16 @@ def _items_of(entry: dict, is_llm: bool = False) -> list[Item]:
             items.append(Item(file=rel, rel_dir=folder, rel_path=rel, url=url,
                               sha256=f.get("sha256"), size=f.get("size"), **common))
         return items
+    if entry.get("parts"):
+        # format 1.1: a GGUF split in several parts, all in the same folder; the first one is the
+        # file llama-server loads, the others are found next to it
+        items = []
+        for part in entry["parts"]:
+            item_common = {**common, "hf_repo": part.get("hf_repo") or entry.get("hf_repo")}
+            url = part.get("url") or _hf_url(item_common["hf_repo"], part.get("hf_path") or part["file"])
+            items.append(Item(file=part["file"], rel_dir=folder, rel_path=part["file"], url=url,
+                              sha256=part.get("sha256"), size=part.get("size"), **item_common))
+        return items
     url = entry.get("url") or _hf_url(entry.get("hf_repo"), entry.get("hf_path") or entry["file"])
     return [Item(file=entry["file"], rel_dir=folder, rel_path=entry["file"], url=url,
                  sha256=entry.get("sha256"), size=entry.get("size"), **common)]

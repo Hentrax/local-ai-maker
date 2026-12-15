@@ -1,5 +1,5 @@
 {
-  "program_commit": "b0b6971cbf1c5bedf8bfbe294d2285bffaa270db",
+  "program_commit": "f32107ea1762be9e3e7252e13d5e1fdef9ad783e",
   "files": [
     {
       "path": "config.py",
@@ -63,7 +63,7 @@
     },
     {
       "path": "generation/exported_template.py",
-      "sha256": "0ffd6eb9ec24a8d94ab836fe9131b1445e1c6835f42872b0dc0e44c0704d5ae1"
+      "sha256": "97640b84d0bb1aeef63fb3a04d703b45a50124d4fd455c93ae28e78d3482852d"
     },
     {
       "path": "generation/formats.py",
@@ -71,7 +71,7 @@
     },
     {
       "path": "generation/holes.py",
-      "sha256": "ae494c19689008d2a07aa16c019c4b20940d35158e23aab8797b78c511b257c0"
+      "sha256": "76bde3ea5041a858c3b16fe534470df28b2474f16250d933b7a1fb07b17e4112"
     },
     {
       "path": "generation/image_core.py",

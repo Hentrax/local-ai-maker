@@ -1,0 +1,92 @@
+{
+  "format_version": "1.1",
+  "name": "fixture_format_1_1",
+  "description": "synthetic",
+  "content_type": "image",
+  "template": {
+    "schema_version": 2,
+    "llm": "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
+  },
+  "workflows": {
+    "image": {}
+  },
+  "models": [
+    {
+      "role": "image",
+      "file": "unet.safetensors",
+      "comfy_folder": "diffusion_models",
+      "hf_repo": "someorg/somerepo",
+      "hf_path": "sub/unet.safetensors",
+      "url": "https://huggingface.co/someorg/somerepo/resolve/main/sub/unet.safetensors",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 10,
+      "license_url": "https://example.org/license",
+      "gated": false
+    },
+    {
+      "role": "image",
+      "file": "gated.safetensors",
+      "comfy_folder": "vae",
+      "hf_repo": "org/gated",
+      "hf_path": "gated.safetensors",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "size": 5,
+      "license_url": "https://example.org/gated-license",
+      "gated": true
+    }
+  ],
+  "llm": {
+    "gguf": {
+      "role": "llm",
+      "comfy_folder": null,
+      "license_url": null,
+      "gated": false,
+      "file": "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+      "hf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "hf_path": "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "size": 4000,
+      "parts": [
+        {
+          "file": "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+          "hf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+          "hf_path": "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "size": 4000
+        },
+        {
+          "file": "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+          "hf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+          "hf_path": "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "size": 3000
+        }
+      ]
+    },
+    "server_args": "--threads 4",
+    "ctx": 8192
+  },
+  "custom_nodes": [],
+  "requires": {
+    "format_version": "1.1",
+    "reader_min": "0.2.0",
+    "stack": {
+      "comfyui": "abc1234 (2026-01-01)",
+      "llamacpp": "1000",
+      "custom_nodes": []
+    },
+    "hardware": {
+      "gpu": "nvidia",
+      "vram_gb": 12,
+      "ram_gb": 32,
+      "disk_gb": 20
+    }
+  },
+  "exported_from": {
+    "program_commit": "0000000",
+    "meta_prompt_id": "aaaaaaaa"
+  }
+}
