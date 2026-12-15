@@ -15,7 +15,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, gallery, hardware, installer_run, models, pipeline, setup, stack, template_file
+from . import __version__, gallery, hardware, installer_run, models, pipeline, setup, stack, template_file, updates
 from .comfy_exec import Cancelled
 from . import settings as _settings
 from .journal import log, tail
@@ -59,6 +59,7 @@ def open_at_launch(state: State, path: str) -> None:
         return
     state.doc, state.path = doc, str(path)
     log(f"Opened template {doc.get('name', '')}")
+    updates.remember_opened(doc)
 
 
 def _gib(n) -> float | None:
@@ -171,6 +172,16 @@ def create_app(state: State | None = None) -> FastAPI:
     def version():
         return {"version": __version__}
 
+    # ---------- update notifications (nothing is downloaded or installed) ----------
+    @app.get("/api/updates")
+    def get_updates():
+        """Answers from the last check; reads the web at most once a day."""
+        return updates.check()
+
+    @app.post("/api/updates/check")
+    def post_updates_check():
+        return updates.check(force=True)
+
     # ---------- settings ----------
     @app.get("/api/settings")
     def get_settings():
@@ -262,6 +273,7 @@ def create_app(state: State | None = None) -> FastAPI:
     def adopt(doc: dict, path: str):
         state.doc, state.path = doc, path
         log(f"Opened template {doc.get('name', '')}")
+        updates.remember_opened(doc)
         return build_summary(doc, _settings.load())
 
     @app.post("/api/template/open")

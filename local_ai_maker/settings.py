@@ -48,6 +48,7 @@ class Settings:
     comfy_port: int = 8188
     reuse_comfy: bool = False
     installer: str = ""           # installer.exe, copied next to the reader by the bootstrap
+    check_updates: bool = True    # tell (never install) when a newer application or template exists
     own_engines: bool = False     # "use my own ComfyUI / llama.cpp": the paths above are the user's
 
     def problems(self) -> list[str]:

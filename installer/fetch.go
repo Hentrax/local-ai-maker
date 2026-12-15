@@ -45,7 +45,16 @@ type rawEntry struct {
 	Size       int64  `json:"size"`
 	LicenseURL string `json:"license_url"`
 	Gated      bool   `json:"gated"`
-	Files      []struct {
+	// Parts (format 1.1): a GGUF split in several files, all in the same folder.
+	Parts []struct {
+		File   string `json:"file"`
+		HFRepo string `json:"hf_repo"`
+		HFPath string `json:"hf_path"`
+		URL    string `json:"url"`
+		SHA256 string `json:"sha256"`
+		Size   int64  `json:"size"`
+	} `json:"parts"`
+	Files []struct {
 		Path   string `json:"path"`
 		File   string `json:"file"`
 		URL    string `json:"url"`
@@ -67,6 +76,26 @@ func itemsOf(e rawEntry, isLLM bool) []ModelItem {
 		folder = ""
 	}
 	common := ModelItem{Role: e.Role, License: e.LicenseURL, Gated: e.Gated, HFRepo: e.HFRepo, IsLLM: isLLM, RelDir: folder}
+	if len(e.Parts) > 0 {
+		var out []ModelItem
+		for _, p := range e.Parts {
+			it := common
+			if p.HFRepo != "" {
+				it.HFRepo = p.HFRepo
+			}
+			u := p.URL
+			if u == "" {
+				hp := p.HFPath
+				if hp == "" {
+					hp = p.File
+				}
+				u = hfURL(it.HFRepo, hp)
+			}
+			it.File, it.RelPath, it.URL, it.SHA256, it.Size = p.File, p.File, u, p.SHA256, p.Size
+			out = append(out, it)
+		}
+		return out
+	}
 	if len(e.Files) > 0 {
 		base := strings.Trim(e.HFPath, "/")
 		var out []ModelItem

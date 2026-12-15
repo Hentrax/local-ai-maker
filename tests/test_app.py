@@ -63,3 +63,17 @@ def test_settings_never_expose_token(client):
 
 def test_no_template_open(client):
     assert client.get("/api/template").status_code == 404
+
+
+def test_opening_a_template_is_remembered_for_the_update_check_and_endpoints_answer(client, sample_doc, tmp_path, monkeypatch):
+    from local_ai_maker import updates
+
+    sample_doc["exported_from"] = {"meta_prompt_id": "abc"}
+    p = tmp_path / "t.laim"
+    p.write_text(json.dumps(sample_doc))
+    client.post("/api/template/open", json={"path": str(p)})
+    assert updates.opened_templates() == {"sample_template": "abc"}
+    monkeypatch.setattr(updates, "_get_json", lambda url: (_ for _ in ()).throw(OSError("offline")))
+    r = client.post("/api/updates/check")
+    assert r.status_code == 200 and r.json()["app"] is None
+    assert client.get("/api/updates").status_code == 200

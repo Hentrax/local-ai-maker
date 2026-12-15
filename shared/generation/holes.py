@@ -369,8 +369,15 @@ def prompt_section(hole_spec: dict, prompt_fields: dict, names: dict) -> str:
 # ── Assemblage ─────────────────────────────────────────────────────────────────
 
 def fill(text: str, values: dict) -> str:
-    """Le texte avec chaque `{{trou}}` remplacé par sa valeur (vide si le LLM l'a oubliée)."""
-    return PLACEHOLDER.sub(lambda m: str(values.get(m.group(1).strip(), "")).strip(), text)
+    """Le texte avec chaque `{{trou}}` remplacé par sa valeur (vide si le LLM l'a oubliée).
+    Un trou qui finit par un point devant la ponctuation du texte fixe perd ce point :
+    le LLM clôt souvent sa phrase, le texte fixe la continue (« ., until », « .. »)."""
+    def value(m):
+        v = str(values.get(m.group(1).strip(), "")).strip()
+        if text[m.end():m.end() + 1] in (".", ",", ";", ":"):
+            v = v.rstrip(".").rstrip()
+        return v
+    return PLACEHOLDER.sub(value, text)
 
 
 def _norm(s: str) -> str:

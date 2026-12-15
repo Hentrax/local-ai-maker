@@ -13,7 +13,8 @@ from generation.prompt_fields import (content_type_of, prompt_fields_for_templat
                                       video_keyframes_of)
 from generation.publication_writer import PublicationWriter
 
-FORMAT_VERSION = "1.0"
+FORMAT_VERSION = "1.0"          # version écrite par défaut
+READER_VERSIONS = ("1.0", "1.1")  # lues par ce lecteur (1.1 : GGUF en plusieurs parties)
 
 
 class UnsupportedVersion(ValueError):
@@ -29,9 +30,9 @@ def _major(version) -> int:
 
 def check_version(doc: dict) -> None:
     """Refuse un fichier dont la version MAJEURE dépasse celle que ce lecteur connaît."""
-    if _major((doc or {}).get("format_version")) > _major(FORMAT_VERSION):
+    if _major((doc or {}).get("format_version")) > _major(READER_VERSIONS[-1]):
         raise UnsupportedVersion(
-            f"format_version {doc.get('format_version')} : ce lecteur connaît {FORMAT_VERSION} — "
+            f"format_version {doc.get('format_version')} : ce lecteur connaît {READER_VERSIONS[-1]} — "
             "mets-le à jour.")
 
 

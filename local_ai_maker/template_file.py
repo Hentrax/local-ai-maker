@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import __version__
 
-SUPPORTED_FORMAT_MAJOR = 1
+SUPPORTED_FORMAT_MAJOR = 1   # 1.0 and 1.1 (GGUF `parts`) are both read; a newer minor only adds ignorable keys
 # A template is a JSON document saved as .laim: the extension tells a Local AI Maker template from
 # any other JSON file (README, "The .laim template format").
 EXTENSION = ".laim"
